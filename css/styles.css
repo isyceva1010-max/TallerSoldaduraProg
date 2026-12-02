@@ -1,14 +1,14 @@
 /* ============================================================
    SISTEMA DE DISEÑO LIQUID GLASS — TALLER DE SOLDADURA UNE
-   Tipografía Apple Music (SF Pro / Inter / Roboto) + Claro/Oscuro
+   Tipografía Geist + Claro/Oscuro
    ============================================================ */
 
 :root,
 :root[data-theme="light"],
 html[data-theme="light"] {
   color-scheme: light;
-  --font-text: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "Roboto", system-ui, sans-serif;
-  --font-display: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", "Roboto", system-ui, sans-serif;
+  --font-text: "Geist", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-display: "Geist", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
 
   /* Identidad UNE */
   --guinda: #8B1538;
@@ -3047,7 +3047,7 @@ html[data-theme="light"] .page-title {
     padding: 12mm;
     background: #FFFFFF !important;
     color: #111827 !important;
-    font-family: Arial, Helvetica, sans-serif;
+    font-family: var(--font-text);
   }
 
   .print-receipt h1,
@@ -3363,6 +3363,73 @@ html[data-theme="light"] .page-title {
     text-align: center;
     border-radius: 20px;
   }
+}
+
+/* Pestañita Liquid Glass "Mostrar todos" / "Mostrar menos" en Paso 3 */
+.materials-expand-wrap {
+  display: flex;
+  justify-content: center;
+  margin: 16px 0 6px;
+}
+
+.materials-expand-wrap[hidden] {
+  display: none;
+}
+
+.materials-expand-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 8px 20px;
+  border-radius: 9999px;
+  border: 1px solid var(--glass-border);
+  background: var(--glass-nav);
+  backdrop-filter: blur(22px) saturate(180%);
+  -webkit-backdrop-filter: blur(22px) saturate(180%);
+  color: var(--text-heading);
+  font-family: var(--font-text);
+  font-size: 0.88rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  box-shadow: var(--glass-shadow);
+  cursor: pointer;
+  transition: transform 0.22s ease, border-color 0.22s ease, background-color 0.22s ease, color 0.22s ease, box-shadow 0.22s ease;
+}
+
+.materials-expand-pill:hover {
+  transform: translateY(-1px);
+  border-color: var(--guinda-border);
+  color: var(--guinda);
+  box-shadow: 0 10px 24px rgba(139, 21, 56, 0.16);
+}
+
+.materials-expand-pill:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px var(--guinda-soft), var(--glass-shadow);
+}
+
+.materials-expand-chevron {
+  flex-shrink: 0;
+  transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.materials-expand-pill[aria-expanded="true"] .materials-expand-chevron {
+  transform: rotate(180deg);
+}
+
+html[data-theme="light"] .materials-expand-pill {
+  background: rgba(255, 255, 255, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.88);
+  color: #1B2A59;
+  box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.08), 0 8px 22px rgba(15, 23, 42, 0.08);
+}
+
+html[data-theme="light"] .materials-expand-pill:hover {
+  background: rgba(255, 255, 255, 0.92);
+  border-color: rgba(139, 21, 56, 0.35);
+  color: #8B1538;
 }
 
 /*

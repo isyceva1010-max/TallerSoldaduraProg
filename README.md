@@ -121,28 +121,26 @@ Sigue estos 5 pasos para pasar el sistema de modo prueba (`DEMO_MODE: true`) a p
    - Quién tiene acceso: **Cualquier usuario**
 5. Autoriza los permisos solicitados (envío de correos, Google Calendar y conexión externa a Supabase) y copia la **URL de la aplicación web** (termina en `/exec`).
 
-### Paso 3 — Configurar el frontend (`js/config.js`) (30 seg)
-1. Copia `js/config.example.js` y guárdalo como `js/config.js`.
-2. Edita `js/config.js`, cambia `DEMO_MODE` a `false` y coloca tus valores reales:
-   ```javascript
-   window.APP_CONFIG = {
-     DEMO_MODE: false,
-     SUPABASE_URL: "https://TU-PROYECTO.supabase.co",
-     SUPABASE_ANON_KEY: "TU_ANON_KEY",
-     APPS_SCRIPT_URL: "https://script.google.com/macros/s/TU_DEPLOYMENT_ID/exec",
-     SESSION_TIMEOUT_MIN: 30,
-     INSTITUTION_DOMAIN: "@une.edu.mx"
-   };
-   ```
+### Paso 3 — Configurar producción en Netlify sin subir `js/config.js` a GitHub (1 min)
+El repositorio incluye [`netlify.toml`](netlify.toml) (`publish = "."`), que genera automáticamente `js/config.js` durante el despliegue usando las variables de entorno de Netlify sin exponer llaves en Git:
 
-### Paso 4 — Publicar en Netlify (30 seg)
-1. Ingresa a [app.netlify.com/drop](https://app.netlify.com/drop) (o conecta tu repositorio).
-2. Arrastra la carpeta completa `TallerSoldaduraProg/` (incluyendo tu `js/config.js` configurado) al área de **Netlify Drop**.
-3. Netlify te entregará una URL pública HTTPS (ej. `https://taller-soldadura-une.netlify.app`).
-4. *(Opcional recomendado)* Copia esa URL en la constante `APP_WEB_URL` de `apps-script/Code.gs` y publica una nueva versión en **Implementar → Administrar implementaciones** para que el botón *"Ir al Panel de Administración"* de las respuestas de 1 clic apunte a tu sitio.
+1. En tu proyecto de Netlify, entra a **Site configuration → Environment variables** y agrega estas 4 variables:
+   - `DEMO_MODE` = `false`
+   - `SUPABASE_URL` = `https://TU-PROYECTO.supabase.co`
+   - `SUPABASE_ANON_KEY` = `TU_ANON_KEY`
+   - `APPS_SCRIPT_URL` = `https://script.google.com/macros/s/TU_DEPLOYMENT_ID/exec`
+2. Confirma en **Build & deploy → Build settings** que **Publish directory** sea `.` (y que el comando provenga de `netlify.toml`).
+3. Si tu base de datos en Supabase ya existía previamente, ejecuta la **Sección 7** de [`supabase/schema.sql`](supabase/schema.sql) (*Alta idempotente de los 3 administradores reales*) en el **SQL Editor** de Supabase para asegurar que `jsilva@une.edu.mx`, `a188768@une.edu.mx` y `a188075@une.edu.mx` queden activos sin borrar reservaciones.
+4. Ve a **Deploys → Trigger deploy → Deploy site** para regenerar `js/config.js` en Netlify. Al finalizar, el badge *"Modo prueba: datos de ejemplo"* desaparecerá y el sitio sincronizará en tiempo real con Supabase entre celular y computadora.
+
+> **Desarrollo local:** copia `js/config.example.js` como `js/config.js` (ignorado por `.gitignore`) para probar en local en modo demo (`DEMO_MODE: true`) o apuntando a tu instancia de Supabase (`DEMO_MODE: false`).
+
+### Paso 4 — Conectar la URL pública en Apps Script (opcional recomendado)
+1. Copia tu URL pública HTTPS de Netlify (ej. `https://tallersoldaduraprog.netlify.app`) en la constante `APP_WEB_URL` de `apps-script/Code.gs`.
+2. Publica una nueva versión en **Implementar → Administrar implementaciones** para que el botón *"Ir al Panel de Administración"* de las respuestas de 1 clic apunte a tu sitio.
 
 ### Paso 5 — Verificación rápida punta a punta
-1. Abre tu URL de Netlify (`index.html`), inicia sesión como `juan.perez@une.edu.mx` / `Une2026!` y registra una nueva solicitud para el siguiente día hábil.
+1. Abre tu URL de Netlify (`index.html`), inicia sesión como `juan.perez@une.edu.mx` con matrícula `188001` y registra una nueva solicitud para el siguiente día hábil.
 2. Verifica que el alumno reciba el **Correo #1** y que `ADMIN_EMAIL` reciba el **Correo #2** con los botones **`[✅ APROBAR]`** y **`[❌ RECHAZAR]`**.
 3. Haz clic en **`[✅ APROBAR]`** desde el correo del administrador y confirma:
    - La página de respuesta institucional UNE muestra la autorización exitosa.

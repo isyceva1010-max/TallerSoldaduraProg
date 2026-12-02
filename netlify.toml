@@ -1,0 +1,3 @@
+[build]
+  publish = "."
+  command = "printf 'window.APP_CONFIG = {\n  DEMO_MODE: %s,\n  SUPABASE_URL: \"%s\",\n  SUPABASE_ANON_KEY: \"%s\",\n  APPS_SCRIPT_URL: \"%s\",\n  SESSION_TIMEOUT_MIN: 30,\n  INSTITUTION_DOMAIN: \"@une.edu.mx\"\n};\n' \"${DEMO_MODE:-true}\" \"${SUPABASE_URL:-}\" \"${SUPABASE_ANON_KEY:-}\" \"${APPS_SCRIPT_URL:-}\" > js/config.js"

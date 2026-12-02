@@ -396,3 +396,28 @@ SELECT setval(pg_get_serial_sequence('bitacora_movimientos', 'id_movimiento'), C
 --   4. Mantener `SUPABASE_SERVICE_KEY` exclusivamente del lado de Google Apps Script
 --      (nunca en `js/config.js` ni en repositorios Git).
 -- ============================================================================
+
+-- ============================================================================
+-- 7. ALTA IDEMPOTENTE DE LOS 3 ADMINISTRADORES REALES (PARA BD YA EXISTENTE)
+-- ============================================================================
+-- Puedes copiar y ejecutar únicamente este bloque en el SQL Editor de Supabase
+-- si las tablas ya fueron creadas previamente y deseas dar de alta o actualizar
+-- a los 3 administradores sin borrar reservaciones ni datos existentes.
+-- ============================================================================
+INSERT INTO usuarios (nombre, correo, contrasena_hash, matricula, activo) VALUES
+  ('J. Silva',              'jsilva@une.edu.mx',  '13ce808efdc665ec0393fcbc2369687529453d92fb8f6251eae88e64f1e997c6', NULL, TRUE),
+  ('Administrador A188768', 'a188768@une.edu.mx', 'c3bf15dc261bd6c06057b99f62b73e8c97f589563db5342d59e7ac11b3f151d6', NULL, TRUE),
+  ('Administrador A188075', 'a188075@une.edu.mx', '989c3138e2a2f767e807dc2d6d1978fe623765836781dd9c613898ffa6b37cd4', NULL, TRUE)
+ON CONFLICT (correo) DO UPDATE SET
+  nombre = EXCLUDED.nombre,
+  contrasena_hash = EXCLUDED.contrasena_hash,
+  activo = TRUE;
+
+INSERT INTO usuario_rol (id_usuario, id_rol)
+SELECT u.id_usuario, r.id_rol
+FROM usuarios u
+JOIN roles r ON r.nombre_rol = 'administrador'
+WHERE u.correo IN ('jsilva@une.edu.mx', 'a188768@une.edu.mx', 'a188075@une.edu.mx')
+ON CONFLICT (id_usuario, id_rol) DO NOTHING;
+
+SELECT setval(pg_get_serial_sequence('usuarios', 'id_usuario'), COALESCE((SELECT MAX(id_usuario) FROM usuarios), 1), TRUE);

@@ -21,17 +21,35 @@
     SESSION_TIMEOUT_MIN: 30,
     INSTITUTION_DOMAIN: '@une.edu.mx'
   };
-  var cfgPrevia = (window.APP_CONFIG && typeof window.APP_CONFIG === 'object') ? window.APP_CONFIG : {};
-  window.APP_CONFIG = Object.assign({}, CONFIG_DEFAULTS, cfgPrevia);
-  window.APP_CONFIG.DEMO_MODE = cfgPrevia.DEMO_MODE !== false;
+  function hasValidSupabaseCredentials(cfg) {
+    var url = String((cfg && cfg.SUPABASE_URL) || '').trim();
+    var key = String((cfg && cfg.SUPABASE_ANON_KEY) || '').trim();
+    return Boolean(
+      url &&
+      key &&
+      url.indexOf('TU-PROYECTO') === -1 &&
+      key.indexOf('TU_ANON_KEY') === -1 &&
+      /^https?:\/\//i.test(url)
+    );
+  }
 
   /**
    * Regla única de modo demo (compartida por auth.js, api.js, app.js y admin.js).
-   * @returns {boolean} true salvo que APP_CONFIG.DEMO_MODE sea explícitamente false.
+   * Conecta a Supabase cuando DEMO_MODE === false y existen credenciales válidas;
+   * de lo contrario mantiene respaldo seguro en modo demo.
+   * @returns {boolean}
    */
   function isDemoMode() {
-    return !(window.APP_CONFIG && window.APP_CONFIG.DEMO_MODE === false);
+    var cfg = window.APP_CONFIG;
+    if (!cfg || cfg.DEMO_MODE !== false) {
+      return true;
+    }
+    return !hasValidSupabaseCredentials(cfg);
   }
+
+  var cfgPrevia = (window.APP_CONFIG && typeof window.APP_CONFIG === 'object') ? window.APP_CONFIG : {};
+  window.APP_CONFIG = Object.assign({}, CONFIG_DEFAULTS, cfgPrevia);
+  window.APP_CONFIG.DEMO_MODE = isDemoMode();
 
   var SEED_VERSION = 'piar-2026-12-r2';
   var SEED_VERSION_ANTERIOR = 'piar-2026-12';

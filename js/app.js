@@ -217,6 +217,7 @@
       reservacionesDia: [],
       almacen: [],
       categoryFilter: 'todos',
+      materialsExpanded: false,
       quantities: {}, // { [id_item]: number }
       confirmed: false,
       submitting: false
@@ -259,6 +260,9 @@
       materialsCount: document.getElementById('materials-count'),
       btnClearMaterials: document.getElementById('btn-clear-materials'),
       materialsList: document.getElementById('materials-list'),
+      materialsExpandWrap: document.getElementById('materials-expand-wrap'),
+      btnToggleMaterials: document.getElementById('btn-toggle-materials'),
+      materialsExpandLabel: document.getElementById('materials-expand-label'),
       materialsNext: document.getElementById('materials-next'),
 
       requestSummary: document.getElementById('request-summary'),
@@ -387,6 +391,7 @@
       state.confirmed = false;
       state.submitting = false;
       state.categoryFilter = 'todos';
+      state.materialsExpanded = false;
       if (el.materialSearch) {
         el.materialSearch.value = '';
       }
@@ -821,6 +826,34 @@
       renderMaterials();
     }
 
+    var mobileMaterialsMQ = typeof window.matchMedia === 'function'
+      ? window.matchMedia('(max-width: 768px)')
+      : null;
+
+    function getMaterialsVisibleLimit() {
+      if (mobileMaterialsMQ) {
+        return mobileMaterialsMQ.matches ? 5 : 8;
+      }
+      return window.innerWidth <= 768 ? 5 : 8;
+    }
+
+    function updateMaterialsExpandControl(totalFiltered, limit) {
+      if (!el.materialsExpandWrap || !el.btnToggleMaterials || !el.materialsExpandLabel) {
+        return;
+      }
+      if (totalFiltered <= limit) {
+        el.materialsExpandWrap.hidden = true;
+        el.btnToggleMaterials.setAttribute('aria-expanded', 'false');
+        return;
+      }
+      var hiddenCount = totalFiltered - limit;
+      el.materialsExpandWrap.hidden = false;
+      el.btnToggleMaterials.setAttribute('aria-expanded', String(state.materialsExpanded));
+      el.materialsExpandLabel.textContent = state.materialsExpanded
+        ? 'Mostrar menos'
+        : 'Mostrar todos (+' + hiddenCount + ' más)';
+    }
+
     function renderMaterials() {
       var query = (el.materialSearch.value || '').trim().toLowerCase();
       var filtered = state.almacen.filter(function (item) {
@@ -836,6 +869,7 @@
       updateMaterialsCount();
 
       if (!filtered.length) {
+        updateMaterialsExpandControl(0, getMaterialsVisibleLimit());
         var empty = document.createElement('p');
         empty.className = 'empty-results';
         empty.textContent = 'No se encontraron herramientas, consumibles o EPP con ese filtro o búsqueda.';
@@ -843,7 +877,11 @@
         return;
       }
 
-      filtered.forEach(function (item) {
+      var limit = getMaterialsVisibleLimit();
+      var visibleItems = state.materialsExpanded ? filtered : filtered.slice(0, limit);
+      updateMaterialsExpandControl(filtered.length, limit);
+
+      visibleItems.forEach(function (item) {
         var stock = round2(item.existencia);
         var maxStock = item.stock_maximo != null && Number(item.stock_maximo) > 0 ? round2(item.stock_maximo) : null;
         var isOut = stock <= 0;
@@ -1371,17 +1409,41 @@
       showStep(3);
     });
 
-    el.materialSearch.addEventListener('input', renderMaterials);
+    el.materialSearch.addEventListener('input', function () {
+      state.materialsExpanded = false;
+      renderMaterials();
+    });
 
     el.categoryPills.forEach(function (pill) {
       pill.addEventListener('click', function () {
         state.categoryFilter = pill.getAttribute('data-category') || 'todos';
+        state.materialsExpanded = false;
         el.categoryPills.forEach(function (p) {
           p.classList.toggle('is-active', p === pill);
         });
         renderMaterials();
       });
     });
+
+    if (el.btnToggleMaterials) {
+      el.btnToggleMaterials.addEventListener('click', function () {
+        state.materialsExpanded = !state.materialsExpanded;
+        renderMaterials();
+      });
+    }
+
+    if (mobileMaterialsMQ) {
+      var onViewportChange = function () {
+        if (!state.materialsExpanded && state.currentStep === 3) {
+          renderMaterials();
+        }
+      };
+      if (typeof mobileMaterialsMQ.addEventListener === 'function') {
+        mobileMaterialsMQ.addEventListener('change', onViewportChange);
+      } else if (typeof mobileMaterialsMQ.addListener === 'function') {
+        mobileMaterialsMQ.addListener(onViewportChange);
+      }
+    }
 
     el.btnClearMaterials.addEventListener('click', function () {
       state.quantities = {};
