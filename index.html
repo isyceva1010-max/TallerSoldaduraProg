@@ -1,0 +1,368 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Sistema de Reservación y Control de Almacén del Taller de Soldadura — Universidad del Noreste (UNE).">
+  <title>Taller de Soldadura | UNE</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='30' fill='%238B1538' stroke='%231B2A59' stroke-width='4'/%3E%3Ctext x='32' y='38' text-anchor='middle' font-family='Arial,sans-serif' font-size='20' font-weight='800' fill='%23FFFFFF'%3EUNE%3C/text%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <script src="js/theme.js"></script>
+  <link rel="stylesheet" href="css/styles.css">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+<body>
+  <canvas id="une-granim-canvas" aria-hidden="true"></canvas>
+  <div class="floating-header-shell">
+    <header class="site-header floating-pill">
+      <div class="header-content">
+        <a class="brand" href="index.html" aria-label="Taller de Soldadura UNE, inicio">
+          <span class="brand-mark" aria-hidden="true">UNE</span>
+          <span class="brand-text">
+            <strong>Universidad del Noreste</strong>
+            <small>Taller de Soldadura · Reservaciones y Almacén</small>
+          </span>
+        </a>
+
+        <nav class="header-nav" aria-label="Navegación principal">
+          <div id="user-nav" class="header-nav" hidden>
+            <span class="header-user" title="Usuario autenticado">
+              <span id="nav-user-avatar" class="header-user-avatar" aria-hidden="true">U</span>
+              <span id="nav-user-name">Usuario</span>
+            </span>
+            <button id="btn-my-requests" class="btn-header" type="button">Mis solicitudes</button>
+            <a id="nav-admin-link" class="btn-header btn-header-accent" href="admin.html" hidden>Panel Admin / Maestro</a>
+            <button id="btn-logout" class="btn-header" type="button">Cerrar sesión</button>
+          </div>
+        </nav>
+      </div>
+    </header>
+    <!--
+      From Uiverse.io by vinodjangid07 - https://uiverse.io/vinodjangid07/nasty-moose-44
+      MIT License, Copyright (c) vinodjangid07 (Vinod Jangid)
+    -->
+    <div class="menu-island-wrap">
+      <button type="button" id="menu-island-btn" class="uiv-menu-btn" data-menu-toggle aria-expanded="false" aria-controls="menu-island-popover" aria-haspopup="true" aria-label="Abrir menú de opciones" title="Menú de opciones">
+        <span class="uiv-menu-bar uiv-menu-bar2" aria-hidden="true"></span>
+        <span class="uiv-menu-bar uiv-menu-bar1" aria-hidden="true"></span>
+        <span class="uiv-menu-bar uiv-menu-bar2" aria-hidden="true"></span>
+      </button>
+
+      <div id="menu-island-popover" class="menu-island-popover" data-menu-popover role="menu" aria-hidden="true">
+        <p class="menu-popover-title">Apariencia</p>
+        <button type="button" id="theme-toggle-btn" class="menu-theme-btn" data-theme-toggle role="menuitem" aria-label="Cambiar tema">
+          <span class="menu-theme-icon" data-theme-icon aria-hidden="true"></span>
+          <span class="menu-theme-text">
+            <strong data-theme-label>Modo oscuro</strong>
+            <small data-theme-state>Activo: Claro</small>
+          </span>
+          <span class="menu-theme-switch" aria-hidden="true">
+            <span class="menu-theme-knob"></span>
+          </span>
+        </button>
+
+        <div class="menu-popover-divider" role="separator"></div>
+        <a class="menu-popover-link" href="admin.html" role="menuitem" data-menu-close>
+          <span>Panel Admin / Maestro</span>
+          <span aria-hidden="true">→</span>
+        </a>
+      </div>
+    </div>
+  </div>
+
+  <main class="page-content page-content--narrow">
+    <div id="global-alert" class="alert alert-warning" role="alert" hidden>
+      <span id="global-alert-text"></span>
+      <button id="global-alert-close" class="btn btn-xs btn-ghost" type="button" aria-label="Cerrar aviso">✕</button>
+    </div>
+
+    <div id="admin-shortcut-banner" class="admin-shortcut-banner" hidden>
+      <p>
+        <strong>Acceso de personal autorizado detectado.</strong>
+        Puedes gestionar solicitudes, horarios, almacén y asistencias desde el panel administrativo.
+      </p>
+      <a class="btn btn-secondary btn-sm" href="admin.html">Ir al Panel Admin / Maestro</a>
+    </div>
+
+    <section class="intro" aria-labelledby="page-title">
+      <div class="intro-text">
+        <div class="intro-top-row">
+          <span id="demo-badge" class="badge badge-demo" hidden>Modo prueba: datos de ejemplo</span>
+        </div>
+        <h1 id="page-title" class="page-title">Reserva tu espacio y materiales</h1>
+        <p>Completa los cuatro pasos para solicitar tu horario de práctica, herramientas y consumibles.</p>
+      </div>
+    </section>
+
+    <nav class="progress stepper-pill" aria-label="Progreso de la solicitud">
+      <ol>
+        <li class="progress-step is-active" data-progress-step="1">
+          <span class="progress-number">1</span>
+          <span>Acceso</span>
+        </li>
+        <li class="progress-step" data-progress-step="2">
+          <span class="progress-number">2</span>
+          <span>Fecha y Horario</span>
+        </li>
+        <li class="progress-step" data-progress-step="3">
+          <span class="progress-number">3</span>
+          <span>Herramientas y Consumibles</span>
+        </li>
+        <li class="progress-step" data-progress-step="4">
+          <span class="progress-number">4</span>
+          <span>Confirmación</span>
+        </li>
+      </ol>
+    </nav>
+
+    <section class="request-card" aria-live="polite">
+      <!-- PASO 1: ACCESO -->
+      <section class="step-panel is-active" data-step="1" aria-labelledby="login-title">
+        <div class="step-heading">
+          <p class="step-kicker">Paso 1 de 4</p>
+          <h2 id="login-title">Acceso institucional UNE</h2>
+          <p>Ingresa con tu correo institucional <strong>@une.edu.mx</strong> y contraseña.</p>
+        </div>
+
+        <form id="login-form" novalidate>
+          <div class="form-grid">
+            <div class="form-group">
+              <label for="email">Correo institucional</label>
+              <input id="email" name="email" type="email" autocomplete="email" placeholder="nombre@une.edu.mx" required>
+            </div>
+
+            <div class="form-group">
+              <label for="password">Contraseña</label>
+              <div class="input-password-wrap">
+                <input id="password" name="password" type="password" autocomplete="current-password" placeholder="Ingresa tu contraseña" required>
+                <button id="toggle-password" class="password-toggle" type="button" aria-label="Mostrar contraseña" aria-pressed="false">
+                  <svg id="eye-icon-show" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+                    <circle cx="12" cy="12" r="3"></circle>
+                  </svg>
+                  <svg id="eye-icon-hide" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden>
+                    <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"></path>
+                    <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"></path>
+                    <line x1="1" y1="1" x2="23" y2="23"></line>
+                  </svg>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <p class="field-help">Solo se permiten cuentas activas con dominio <strong>@une.edu.mx</strong>. La sesión se cierra automáticamente tras 30 minutos de inactividad.</p>
+          <p id="login-message" class="form-message" role="alert"></p>
+
+          <div class="form-actions">
+            <button id="login-submit" class="btn btn-primary" type="submit">Iniciar sesión y continuar</button>
+          </div>
+        </form>
+
+        <div id="demo-panel" class="demo-panel" hidden>
+          <div class="demo-panel-header">
+            <span class="demo-panel-title">Accesos rápidos de prueba (clic para rellenar e ingresar)</span>
+            <span class="badge badge-demo">Modo prueba</span>
+          </div>
+          <div class="demo-accounts-grid">
+            <button class="demo-account-btn" type="button" data-demo-email="juan.perez@une.edu.mx" data-demo-pass="Une2026!">
+              <strong>Alumno · Juan Pérez</strong>
+              <small>juan.perez@une.edu.mx</small>
+            </button>
+            <button class="demo-account-btn" type="button" data-demo-email="maria.garcia@une.edu.mx" data-demo-pass="Une2026!">
+              <strong>Alumna · María García</strong>
+              <small>maria.garcia@une.edu.mx</small>
+            </button>
+            <button class="demo-account-btn" type="button" data-demo-email="carlos.mendez@une.edu.mx" data-demo-pass="Maestro2026!">
+              <strong>Maestro · Carlos Méndez</strong>
+              <small>carlos.mendez@une.edu.mx</small>
+            </button>
+            <button class="demo-account-btn" type="button" data-demo-email="admin.taller@une.edu.mx" data-demo-pass="Admin2026!">
+              <strong>Admin · Laura Morales</strong>
+              <small>admin.taller@une.edu.mx</small>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- PASO 2: FECHA Y HORARIO -->
+      <section class="step-panel" data-step="2" aria-labelledby="schedule-title" hidden>
+        <div class="step-heading">
+          <p class="step-kicker">Paso 2 de 4</p>
+          <h2 id="schedule-title">Elige fecha y horario</h2>
+          <p>Selecciona un bloque disponible. Los horarios autorizados para otros alumnos aparecen tachados e inhabilitados.</p>
+        </div>
+
+        <div class="date-row">
+          <div class="form-group date-field">
+            <label for="request-date">Fecha de uso del taller</label>
+            <input id="request-date" type="date" required>
+          </div>
+
+          <div class="schedule-legend" aria-label="Leyenda de disponibilidad">
+            <span class="legend-item"><span class="legend-dot legend-dot--free"></span>Disponible</span>
+            <span class="legend-item"><span class="legend-dot legend-dot--selected"></span>Seleccionado</span>
+            <span class="legend-item"><span class="legend-dot legend-dot--occupied"></span>Ocupado</span>
+            <span class="legend-item"><span class="legend-dot legend-dot--pending"></span>En revisión</span>
+          </div>
+        </div>
+
+        <div class="schedule-header">
+          <h3 id="schedule-day-label">Bloques de horario</h3>
+          <span id="selected-slot" class="selection-note">Selecciona un horario disponible</span>
+        </div>
+
+        <div id="slots-list" class="slots-list" aria-label="Horarios disponibles"></div>
+        <p id="schedule-message" class="form-message" role="alert"></p>
+
+        <div class="form-actions form-actions-spread">
+          <button id="btn-step2-requests" class="btn btn-outline" type="button">Ver mis solicitudes</button>
+          <button id="schedule-next" class="btn btn-primary" type="button">Continuar a herramientas y consumibles</button>
+        </div>
+      </section>
+
+      <!-- PASO 3: HERRAMIENTAS Y CONSUMIBLES -->
+      <section class="step-panel" data-step="3" aria-labelledby="materials-title" hidden>
+        <div class="step-heading">
+          <p class="step-kicker">Paso 3 de 4</p>
+          <h2 id="materials-title">Herramientas y consumibles</h2>
+          <p>Consulta la existencia en vivo del almacén y elige las cantidades que necesitas para tu práctica.</p>
+        </div>
+
+        <div class="toolbar">
+          <div class="search-box">
+            <span class="search-box-icon" aria-hidden="true">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="11" cy="11" r="8"></circle>
+                <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+              </svg>
+            </span>
+            <label class="sr-only" for="material-search" hidden>Buscar herramienta, consumible o EPP</label>
+            <input id="material-search" type="search" placeholder="Buscar herramienta, consumible, EPP o subcategoría...">
+          </div>
+
+          <div class="filter-pills" role="group" aria-label="Filtrar por categoría">
+            <button class="filter-pill is-active" type="button" data-category="todos">Todos</button>
+            <button class="filter-pill" type="button" data-category="herramienta">Herramientas</button>
+            <button class="filter-pill" type="button" data-category="consumible">Consumibles</button>
+            <button class="filter-pill" type="button" data-category="epp">EPP</button>
+          </div>
+        </div>
+
+        <div class="materials-summary-bar">
+          <span id="materials-count" class="selection-note">Sin herramientas ni consumibles seleccionados</span>
+          <!--
+            From Uiverse.io by vinodjangid07 - https://uiverse.io/vinodjangid07/smart-emu-83
+            MIT License, Copyright (c) vinodjangid07 (Vinod Jangid)
+          -->
+          <button id="btn-clear-materials" class="uiv-delete-btn" type="button" aria-label="Limpiar selección" title="Limpiar selección" disabled>
+            <svg viewBox="0 0 448 512" class="uiv-delete-icon" aria-hidden="true">
+              <path d="M135.2 17.7L128 32H32C14.3 32 0 46.3 0 64S14.3 96 32 96H416c17.7 0 32-14.3 32-32s-14.3-32-32-32H320l-7.2-14.3C307.4 6.8 296.3 0 284.2 0H163.8c-12.1 0-23.2 6.8-28.6 17.7zM416 128H32L53.2 467c1.6 25.3 22.6 45 47.9 45H346.9c25.3 0 46.3-19.7 47.9-45L416 128z"></path>
+            </svg>
+          </button>
+        </div>
+
+        <div id="materials-list" class="materials-list" aria-label="Lista de herramientas y consumibles"></div>
+
+        <div class="form-actions form-actions-spread">
+          <button class="btn btn-outline" type="button" data-back-step="2">Regresar a horarios</button>
+          <button id="materials-next" class="btn btn-primary" type="button">Revisar y confirmar</button>
+        </div>
+      </section>
+
+      <!-- PASO 4: CONFIRMACIÓN -->
+      <section class="step-panel" data-step="4" aria-labelledby="confirmation-title" hidden>
+        <div class="step-heading">
+          <p class="step-kicker">Paso 4 de 4</p>
+          <h2 id="confirmation-title">Confirma tu solicitud</h2>
+          <p>Verifica los datos de tu reservación antes de enviarla al encargado del taller.</p>
+        </div>
+
+        <div id="request-summary" class="request-summary"></div>
+        <p id="confirm-error" class="form-message" role="alert"></p>
+
+        <div id="confirmation-actions" class="form-actions form-actions-spread">
+          <button class="btn btn-outline" type="button" data-back-step="3">Regresar a materiales</button>
+          <button id="confirm-request" class="btn btn-primary" type="button">Confirmar y enviar solicitud</button>
+        </div>
+
+        <div id="confirmation-success" class="confirmation-success" role="status" hidden>
+          <h3>¡Solicitud enviada correctamente!</h3>
+          <p>Tu solicitud quedó registrada en estado <strong>Pendiente</strong>. Recibirás la confirmación o resolución en tu correo institucional <strong>@une.edu.mx</strong>.</p>
+          <div class="folio-box">
+            <span class="folio-label">Folio de seguimiento</span>
+            <span id="success-folio" class="folio-code">TS-0000</span>
+          </div>
+          <p id="success-extra-note"></p>
+          <div class="confirmation-next-actions">
+            <button id="btn-new-request" class="btn btn-primary" type="button">Hacer otra solicitud</button>
+            <button id="btn-go-my-requests" class="btn btn-outline" type="button">Ver mis solicitudes</button>
+          </div>
+        </div>
+      </section>
+    </section>
+  </main>
+
+  <!-- MODAL: MIS SOLICITUDES -->
+  <div id="my-requests-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="my-requests-title">
+    <div class="modal modal-lg">
+      <div class="modal-header">
+        <div>
+          <h2 id="my-requests-title">Mis solicitudes</h2>
+          <p class="field-help" style="margin:2px 0 0;">Consulta el estado de tus reservaciones, cancela antes de la fecha de uso o imprime tu comprobante autorizado.</p>
+        </div>
+        <button id="close-my-requests" class="modal-close" type="button" aria-label="Cerrar ventana">✕</button>
+      </div>
+      <div class="modal-body">
+        <div id="my-requests-list" class="my-requests-list"></div>
+      </div>
+      <div class="modal-footer">
+        <button id="refresh-my-requests" class="btn btn-outline btn-sm" type="button">Actualizar lista</button>
+        <button id="close-my-requests-footer" class="btn btn-secondary btn-sm" type="button">Cerrar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- COMPROBANTE IMPRIMIBLE (SOLO VISIBLE EN @media print) -->
+  <section id="print-receipt" class="print-receipt" aria-hidden="true"></section>
+
+  <!-- CONTENEDOR DE TOASTS -->
+  <div id="toast-container" class="toast-container" aria-live="polite" aria-atomic="true"></div>
+
+  <!--
+    From Uiverse.io by abrahamcalsin - https://uiverse.io/abrahamcalsin/serious-turkey-52
+    MIT License, Copyright (c) abrahamcalsin (Abraham Calsin)
+  -->
+  <div id="taller-loader-overlay" class="taller-loader-overlay" aria-hidden="true">
+    <div class="taller-loader-card" role="status" aria-live="polite" aria-busy="true">
+      <div class="uiv-dot-spinner" aria-hidden="true">
+        <div class="uiv-dot-spinner__dot"></div>
+        <div class="uiv-dot-spinner__dot"></div>
+        <div class="uiv-dot-spinner__dot"></div>
+        <div class="uiv-dot-spinner__dot"></div>
+        <div class="uiv-dot-spinner__dot"></div>
+        <div class="uiv-dot-spinner__dot"></div>
+        <div class="uiv-dot-spinner__dot"></div>
+        <div class="uiv-dot-spinner__dot"></div>
+      </div>
+      <p id="taller-loader-message" class="taller-loader-message">Cargando...</p>
+      <p id="taller-loader-subtext" class="taller-loader-subtext"></p>
+    </div>
+  </div>
+
+  <footer class="site-footer">
+    <p>Universidad del Noreste · Taller de Soldadura</p>
+    <p>Sistema de Reservación y Control de Almacén</p>
+  </footer>
+
+  <script src="js/config.js"></script>
+  <script src="js/data.js"></script>
+  <script src="js/auth.js"></script>
+  <script src="js/api.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/granim@2.0.0/dist/granim.min.js"></script>
+  <script src="js/background.js"></script>
+  <script src="js/loader.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

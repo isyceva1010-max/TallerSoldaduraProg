@@ -1,0 +1,9 @@
+# Archivos de configuración con credenciales reales (no subir al repositorio)
+js/config.js
+.env
+.env.*
+
+# Archivos temporales del sistema y editor
+.DS_Store
+Thumbs.db
+*.log

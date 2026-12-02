@@ -1,0 +1,2160 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Panel administrativo y docente del Taller de Soldadura UNE.">
+  <title>Panel Administrativo — Taller de Soldadura | UNE</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='30' fill='%238B1538' stroke='%231B2A59' stroke-width='4'/%3E%3Ctext x='32' y='39' text-anchor='middle' font-family='Arial,sans-serif' font-size='20' font-weight='800' fill='%23FFFFFF'%3EUNE%3C/text%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <script src="js/theme.js"></script>
+  <link rel="stylesheet" href="css/styles.css">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    /* Estilos específicos del Panel Administrativo / Maestro (Liquid Glass + Claro/Oscuro) */
+    body.admin-page {
+      --adm-muted: var(--text-secondary);
+    }
+
+    .admin-user-role {
+      padding: 2px 8px;
+      border-radius: var(--radius-pill);
+      background: var(--guinda);
+      color: var(--text-on-accent);
+      font-size: 0.7rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+
+    .admin-demo-strip {
+      display: flex;
+      justify-content: flex-end;
+      margin-bottom: 12px;
+    }
+
+    .admin-demo-strip:has(#demo-badge[hidden]) {
+      display: none;
+    }
+
+    .admin-demo-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .admin-demo-pill::before {
+      content: "";
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--alerta);
+    }
+
+    .admin-main {
+      width: min(100% - 28px, 1180px);
+      margin: 0 auto;
+      padding: 4px 0 48px;
+      flex: 1;
+    }
+
+    /* Botones cápsula del panel alineados a Apple Music HIG */
+    .adm-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      min-height: 42px;
+      padding: 9px 18px;
+      border-radius: var(--radius-pill);
+      border: 1px solid transparent;
+      font-size: 0.88rem;
+      font-weight: 600;
+      line-height: 1.2;
+      cursor: pointer;
+      text-decoration: none;
+      transition: all var(--transicion);
+    }
+
+    .adm-btn:hover:not(:disabled) {
+      transform: translateY(-1px);
+    }
+
+    .adm-btn:active:not(:disabled) {
+      transform: scale(0.98);
+    }
+
+    .adm-btn:disabled {
+      opacity: 0.48;
+      cursor: not-allowed;
+      transform: none;
+    }
+
+    .adm-btn-sm {
+      min-height: 34px;
+      padding: 6px 13px;
+      font-size: 0.81rem;
+    }
+
+    .adm-btn-primary {
+      background: var(--guinda);
+      border-color: transparent;
+      color: #FFFFFF;
+      box-shadow: 0 6px 18px rgba(139, 21, 56, 0.30), inset 0 1px 0 rgba(255, 255, 255, 0.24);
+    }
+
+    .adm-btn-primary:hover:not(:disabled) {
+      background: var(--guinda-hover);
+      box-shadow: 0 8px 22px rgba(139, 21, 56, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.24);
+    }
+
+    .adm-btn-secondary {
+      background: var(--azul);
+      border-color: transparent;
+      color: #FFFFFF;
+      box-shadow: 0 6px 16px rgba(27, 42, 89, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.20);
+    }
+
+    .adm-btn-secondary:hover:not(:disabled) {
+      background: var(--azul-hover);
+    }
+
+    .adm-btn-outline {
+      background: var(--glass-surface-subtle);
+      border-color: var(--glass-border-subtle);
+      color: var(--text-primary);
+    }
+
+    .adm-btn-outline:hover:not(:disabled) {
+      border-color: var(--guinda-border);
+      background: var(--glass-hover);
+    }
+
+    .adm-btn-success {
+      background: #15803D;
+      border-color: transparent;
+      color: #FFFFFF;
+      box-shadow: 0 4px 14px rgba(21, 128, 61, 0.28);
+    }
+
+    .adm-btn-success:hover:not(:disabled) {
+      background: #166534;
+    }
+
+    .adm-btn-danger {
+      background: #DC2626;
+      border-color: transparent;
+      color: #FFFFFF;
+      box-shadow: 0 4px 14px rgba(220, 38, 38, 0.28);
+    }
+
+    .adm-btn-danger:hover:not(:disabled) {
+      background: #B91C1C;
+    }
+
+    .adm-btn-ghost {
+      background: transparent;
+      border-color: transparent;
+      color: var(--text-secondary);
+    }
+
+    .adm-btn-ghost:hover:not(:disabled) {
+      background: var(--glass-hover);
+      color: var(--text-primary);
+    }
+
+    /* Tarjetas Liquid Glass */
+    .adm-card {
+      background: var(--glass-card);
+      backdrop-filter: blur(24px) saturate(180%);
+      -webkit-backdrop-filter: blur(24px) saturate(180%);
+      border: 1px solid var(--glass-border);
+      border-radius: 32px;
+      box-shadow: var(--glass-shadow);
+      padding: 24px;
+      margin-bottom: 22px;
+      transition: background var(--transicion), border-color var(--transicion), box-shadow var(--transicion);
+    }
+
+    .adm-card-accent {
+      border-top: 3px solid var(--guinda);
+    }
+
+    .adm-card-header {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+
+    .adm-card-title {
+      margin: 0;
+      font-family: var(--font-display);
+      color: var(--text-heading);
+      font-size: 1.2rem;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      line-height: 1.25;
+    }
+
+    .adm-card-subtitle {
+      margin: 4px 0 0;
+      color: var(--text-secondary);
+      font-size: 0.88rem;
+    }
+
+    /* Pantalla de acceso protegido */
+    .auth-gate-wrap {
+      max-width: 520px;
+      margin: 18px auto 28px;
+    }
+
+    .auth-gate-card {
+      background: var(--glass-card);
+      backdrop-filter: blur(24px) saturate(180%);
+      -webkit-backdrop-filter: blur(24px) saturate(180%);
+      border: 1px solid var(--glass-border);
+      border-top: 3px solid var(--guinda);
+      border-radius: 32px;
+      box-shadow: var(--glass-shadow);
+      padding: clamp(24px, 4vw, 36px);
+    }
+
+    .auth-gate-card h1 {
+      margin: 4px 0 8px;
+      font-size: 1.6rem;
+      color: var(--text-heading);
+    }
+
+    .auth-gate-desc {
+      margin: 0 0 20px;
+      color: var(--text-secondary);
+      font-size: 0.92rem;
+    }
+
+    .adm-field {
+      display: grid;
+      gap: 6px;
+      margin-bottom: 15px;
+    }
+
+    .adm-field label {
+      display: block;
+      color: var(--text-heading);
+      font-size: 0.86rem;
+      font-weight: 700;
+    }
+
+    .adm-input,
+    .adm-select,
+    .adm-textarea {
+      width: 100%;
+      min-height: 44px;
+      padding: 10px 14px;
+      border: 1px solid var(--borde-input);
+      border-radius: 14px;
+      background: var(--glass-input);
+      color: var(--text-primary);
+      font: inherit;
+      font-size: 0.92rem;
+      transition: border-color var(--transicion), box-shadow var(--transicion), background var(--transicion);
+    }
+
+    .adm-input:focus,
+    .adm-select:focus,
+    .adm-textarea:focus {
+      outline: none;
+      border-color: var(--guinda);
+      box-shadow: 0 0 0 3px var(--guinda-soft);
+    }
+
+    .password-input-wrap {
+      position: relative;
+      display: flex;
+      align-items: center;
+    }
+
+    .password-input-wrap .adm-input {
+      padding-right: 46px;
+    }
+
+    .password-toggle-btn {
+      position: absolute;
+      right: 6px;
+      top: 50%;
+      transform: translateY(-50%);
+      width: 34px;
+      height: 34px;
+      border: 0;
+      border-radius: 50%;
+      background: transparent;
+      color: var(--text-secondary);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: background var(--transicion), color var(--transicion);
+    }
+
+    .password-toggle-btn:hover {
+      background: var(--glass-hover);
+      color: var(--text-primary);
+    }
+
+    .demo-access-box {
+      margin-top: 20px;
+      padding: 16px;
+      border-radius: var(--radius-md);
+      background: var(--glass-surface-subtle);
+      border: 1px dashed var(--glass-border-subtle);
+    }
+
+    .demo-access-box h2 {
+      margin: 0 0 10px;
+      font-size: 0.82rem;
+      color: var(--text-secondary);
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+    }
+
+    .demo-access-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+    }
+
+    .demo-quick-btn {
+      text-align: left;
+      padding: 12px 14px;
+      border-radius: 14px;
+      border: 1px solid var(--glass-border-subtle);
+      background: var(--glass-card);
+      color: var(--text-primary);
+      cursor: pointer;
+      transition: all var(--transicion);
+    }
+
+    .demo-quick-btn:hover {
+      border-color: var(--guinda-border);
+      background: var(--guinda-soft);
+      transform: translateY(-1px);
+    }
+
+    .demo-quick-btn strong {
+      display: block;
+      font-size: 0.88rem;
+      color: var(--text-heading);
+    }
+
+    .demo-quick-btn small {
+      display: block;
+      font-size: 0.76rem;
+      color: var(--text-secondary);
+      margin-top: 2px;
+      word-break: break-all;
+    }
+
+    .auth-gate-footer {
+      margin-top: 18px;
+      padding-top: 14px;
+      border-top: 1px solid var(--glass-border-subtle);
+      text-align: center;
+      font-size: 0.88rem;
+    }
+
+    .auth-gate-footer a {
+      color: var(--text-heading);
+      font-weight: 600;
+      text-decoration: none;
+    }
+
+    .auth-gate-footer a:hover {
+      color: var(--guinda);
+      text-decoration: underline;
+    }
+
+    /* Alertas inline */
+    .adm-alert {
+      padding: 12px 16px;
+      border-radius: 14px;
+      font-size: 0.88rem;
+      margin-bottom: 14px;
+      border: 1px solid transparent;
+    }
+
+    .adm-alert-error {
+      background: var(--error-fondo);
+      border-color: var(--error-borde);
+      color: var(--error);
+    }
+
+    .adm-alert-warning {
+      background: var(--alerta-fondo);
+      border-color: var(--alerta-borde);
+      color: var(--alerta);
+    }
+
+    .adm-alert-success {
+      background: var(--exito-fondo);
+      border-color: var(--exito-borde);
+      color: var(--exito);
+    }
+
+    .adm-alert-info {
+      background: var(--info-fondo);
+      border-color: var(--info-borde);
+      color: var(--info);
+    }
+
+    /* Encabezado interno del dashboard (Glassmorphism sobre Granim) */
+    .dash-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 14px;
+      margin-bottom: 22px;
+      padding: 20px 24px;
+      background: var(--glass-card);
+      backdrop-filter: blur(24px) saturate(180%);
+      -webkit-backdrop-filter: blur(24px) saturate(180%);
+      border: 1px solid var(--glass-border);
+      border-radius: 32px;
+      box-shadow: var(--glass-shadow);
+    }
+
+    .dash-top h1 {
+      margin: 2px 0 0;
+      font-size: clamp(1.55rem, 3vw, 2.15rem);
+      color: var(--text-heading);
+    }
+
+    .dash-top-meta {
+      margin: 4px 0 0;
+      color: var(--text-secondary);
+      font-size: 0.9rem;
+    }
+
+    .dash-top-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    /* KPIs clicables Liquid Glass */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 14px;
+      margin-bottom: 24px;
+    }
+
+    .kpi-card {
+      background: var(--glass-card);
+      backdrop-filter: blur(24px) saturate(180%);
+      -webkit-backdrop-filter: blur(24px) saturate(180%);
+      border: 1px solid var(--glass-border);
+      border-radius: 24px;
+      padding: 18px 20px;
+      text-align: left;
+      cursor: pointer;
+      box-shadow: var(--glass-shadow);
+      transition: transform var(--transicion), box-shadow var(--transicion), border-color var(--transicion);
+    }
+
+    .kpi-card:hover {
+      transform: translateY(-2px);
+      border-color: var(--guinda-border);
+    }
+
+    .kpi-card.is-guinda { border-color: var(--guinda-border); }
+    .kpi-card.is-success { border-color: var(--exito-borde); }
+    .kpi-card.is-danger { border-color: var(--error-borde); }
+    .kpi-card.is-navy { border-color: var(--azul-border); }
+
+    .kpi-label {
+      display: block;
+      font-size: 0.74rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--text-secondary);
+    }
+
+    .kpi-value {
+      display: block;
+      margin-top: 8px;
+      font-family: var(--font-display);
+      font-size: 2rem;
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+      letter-spacing: -0.03em;
+      line-height: 1.08;
+      color: var(--text-heading);
+    }
+
+    .kpi-card.is-guinda .kpi-value { color: var(--guinda); }
+    [data-theme="dark"] .kpi-card.is-guinda .kpi-value { color: #FB7185; }
+    .kpi-card.is-danger .kpi-value { color: var(--error); }
+    .kpi-card.is-success .kpi-value { color: var(--exito); }
+
+    .kpi-sub {
+      display: block;
+      margin-top: 5px;
+      font-size: 0.8rem;
+      color: var(--text-secondary);
+    }
+
+    /* Pestañas flotantes: extiende .tabs / .tabs-floating-dock y .tab-btn de css/styles.css */
+    .tab-icon {
+      width: 16px;
+      height: 16px;
+      flex: 0 0 auto;
+    }
+
+    .tab-label-short {
+      display: none;
+    }
+
+    .tab-pill {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 20px;
+      height: 20px;
+      padding: 0 6px;
+      border-radius: var(--radius-pill);
+      background: var(--guinda);
+      color: #FFFFFF;
+      font-size: 0.72rem;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .tab-pill.is-zero {
+      background: var(--glass-surface-subtle);
+      color: var(--text-secondary);
+    }
+
+    .tab-btn.is-active .tab-pill {
+      background: rgba(255, 255, 255, 0.94);
+      color: var(--guinda-base);
+    }
+
+    .tab-btn.is-active .tab-pill.is-zero {
+      background: rgba(255, 255, 255, 0.22);
+      color: #FFFFFF;
+    }
+
+    /* Badges de estado adaptados a claro/oscuro */
+    .adm-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 4px 10px;
+      border-radius: var(--radius-pill);
+      font-size: 0.75rem;
+      font-weight: 700;
+      white-space: nowrap;
+      border: 1px solid transparent;
+    }
+
+    .adm-badge-pendiente { background: var(--alerta-fondo); color: var(--alerta); border-color: var(--alerta-borde); }
+    .adm-badge-autorizada { background: var(--exito-fondo); color: var(--exito); border-color: var(--exito-borde); }
+    .adm-badge-rechazada { background: var(--error-fondo); color: var(--error); border-color: var(--error-borde); }
+    .adm-badge-cancelada { background: var(--neutral-fondo); color: var(--neutral); border-color: var(--neutral-borde); }
+    .adm-badge-agotado { background: var(--error-fondo); color: var(--error); border-color: var(--error-borde); }
+    .adm-badge-bajo { background: var(--alerta-fondo); color: var(--alerta); border-color: var(--alerta-borde); }
+    .adm-badge-ok { background: var(--exito-fondo); color: var(--exito); border-color: var(--exito-borde); }
+    .adm-badge-inactivo { background: var(--neutral-fondo); color: var(--neutral); border-color: var(--neutral-borde); }
+    .adm-badge-tipo { background: var(--azul-soft); color: var(--text-heading); border-color: var(--azul-border); }
+    .adm-badge-consumible { background: var(--guinda-soft); color: var(--guinda); border-color: var(--guinda-border); }
+    [data-theme="dark"] .adm-badge-consumible { color: #FDA4AF; }
+    .adm-badge-epp {
+      background: rgba(14, 116, 144, 0.16);
+      color: #0E7490;
+      border-color: rgba(14, 116, 144, 0.34);
+    }
+    [data-theme="dark"] .adm-badge-epp {
+      background: rgba(56, 189, 248, 0.18);
+      color: #7DD3FC;
+      border-color: rgba(125, 211, 252, 0.34);
+    }
+
+    /* Subcategoría, observaciones y ratio de stock en tabla de almacén */
+    .adm-item-cell {
+      min-width: 220px;
+      max-width: 340px;
+    }
+
+    .adm-item-meta-row {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 4px;
+    }
+
+    .adm-subcat-tag {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 8px;
+      border-radius: var(--radius-pill);
+      background: var(--glass-surface-subtle);
+      border: 1px solid var(--glass-border-subtle);
+      color: var(--text-secondary);
+      font-size: 0.72rem;
+      font-weight: 600;
+    }
+
+    html[data-theme="light"] .adm-subcat-tag {
+      background: rgba(255, 255, 255, 0.76);
+      border-color: rgba(15, 23, 42, 0.10);
+      color: #334155;
+    }
+
+    .adm-obs-wrap {
+      margin-top: 5px;
+      display: flex;
+      align-items: flex-start;
+      gap: 6px;
+      font-size: 0.77rem;
+      line-height: 1.35;
+      color: var(--text-secondary);
+    }
+
+    .adm-obs-text {
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+
+    .adm-obs-badge {
+      flex: 0 0 auto;
+      display: inline-flex;
+      align-items: center;
+      padding: 1px 7px;
+      border-radius: var(--radius-pill);
+      font-size: 0.67rem;
+      font-weight: 800;
+      letter-spacing: 0.03em;
+      text-transform: uppercase;
+      border: 1px solid transparent;
+    }
+
+    .adm-obs-atencion {
+      background: rgba(245, 158, 11, 0.18);
+      color: #B45309;
+      border-color: rgba(245, 158, 11, 0.38);
+    }
+    [data-theme="dark"] .adm-obs-atencion {
+      color: #FCD34D;
+    }
+
+    .adm-obs-stock-bajo {
+      background: rgba(234, 88, 12, 0.16);
+      color: #C2410C;
+      border-color: rgba(234, 88, 12, 0.36);
+    }
+    [data-theme="dark"] .adm-obs-stock-bajo {
+      color: #FDBA74;
+    }
+
+    .adm-obs-agotado {
+      background: var(--error-fondo);
+      color: var(--error);
+      border-color: var(--error-borde);
+    }
+
+    .stock-cell-stack {
+      display: grid;
+      gap: 4px;
+    }
+
+    .stock-ratio-hint {
+      font-size: 0.75rem;
+      color: var(--text-secondary);
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Solicitudes pendientes */
+    .pending-grid {
+      display: grid;
+      gap: 14px;
+    }
+
+    .pending-item {
+      border: 1px solid var(--guinda-border);
+      border-left: 4px solid var(--guinda);
+      border-radius: 24px;
+      background: var(--glass-surface-subtle);
+      padding: 18px 20px;
+      display: grid;
+      gap: 12px;
+      transition: border-color var(--transicion), background var(--transicion);
+    }
+
+    .pending-item-top {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+
+    .pending-folio {
+      font-family: var(--font-display);
+      font-size: 1.02rem;
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+      color: var(--text-heading);
+      letter-spacing: -0.01em;
+    }
+
+    .pending-meta-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 12px;
+      font-size: 0.88rem;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .pending-meta-box strong {
+      display: block;
+      font-size: 0.74rem;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-secondary);
+      margin-bottom: 2px;
+    }
+
+    .materials-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 6px;
+    }
+
+    .mat-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 4px 11px;
+      border-radius: var(--radius-pill);
+      background: var(--glass-card);
+      border: 1px solid var(--glass-border-subtle);
+      color: var(--text-primary);
+      font-size: 0.8rem;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .mat-chip.is-shortage {
+      background: var(--error-fondo);
+      border-color: var(--error-borde);
+      color: var(--error);
+      font-weight: 700;
+    }
+
+    .pending-actions-bar {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      padding-top: 12px;
+      border-top: 1px solid var(--glass-border-subtle);
+    }
+
+    input.pending-comment-input[type="text"] {
+      width: auto;
+      flex: 1 1 260px;
+      min-height: 38px;
+      padding: 8px 13px;
+      border: 1px solid var(--borde-input);
+      border-radius: 14px;
+      background: var(--glass-input);
+      color: var(--text-primary);
+      font: inherit;
+      font-size: 0.88rem;
+    }
+
+    input.pending-comment-input[type="text"]:focus {
+      outline: none;
+      border-color: var(--guinda);
+      box-shadow: 0 0 0 3px var(--guinda-soft);
+    }
+
+    .pending-btn-group {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .pending-feedback {
+      font-size: 0.85rem;
+      font-weight: 700;
+      color: var(--error);
+    }
+
+    /* Barra de filtros y tablas */
+    .adm-toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+
+    .adm-toolbar-group {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .adm-search {
+      min-width: 240px;
+      flex: 1 1 240px;
+      max-width: 380px;
+    }
+
+    .filter-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .filter-pill-btn {
+      padding: 6px 13px;
+      border-radius: var(--radius-pill);
+      border: 1px solid var(--glass-border-subtle);
+      background: var(--glass-surface-subtle);
+      color: var(--text-primary);
+      font-size: 0.81rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all var(--transicion);
+    }
+
+    .filter-pill-btn:hover {
+      background: var(--glass-hover);
+      border-color: var(--guinda-border);
+    }
+
+    .filter-pill-btn.is-active {
+      background: var(--guinda);
+      border-color: transparent;
+      color: #FFFFFF;
+      box-shadow: 0 4px 12px rgba(139, 21, 56, 0.28);
+    }
+
+    .adm-table-wrap {
+      width: 100%;
+      overflow-x: auto;
+      border: 1px solid var(--glass-border-subtle);
+      border-radius: var(--radius-md);
+      background: var(--glass-surface-subtle);
+    }
+
+    .adm-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.88rem;
+      background: transparent;
+      color: var(--text-primary);
+    }
+
+    .adm-table th {
+      background: var(--glass-surface-subtle);
+      color: var(--text-secondary);
+      font-size: 0.77rem;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      font-weight: 700;
+      text-align: left;
+      padding: 12px 14px;
+      border-bottom: 1px solid var(--glass-border-subtle);
+      white-space: nowrap;
+    }
+
+    .adm-table td {
+      padding: 12px 14px;
+      border-bottom: 1px solid var(--glass-border-subtle);
+      vertical-align: middle;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .adm-table tbody tr:last-child td {
+      border-bottom: 0;
+    }
+
+    .adm-table tbody tr:hover {
+      background: var(--glass-hover);
+    }
+
+    .adm-table tbody tr.row-agotado {
+      background: var(--error-fondo);
+    }
+
+    .adm-table tbody tr.row-inactivo {
+      opacity: 0.72;
+      background: var(--neutral-fondo);
+    }
+
+    .empty-state {
+      padding: 28px 18px;
+      text-align: center;
+      color: var(--text-secondary);
+      border: 1px dashed var(--glass-border-subtle);
+      border-radius: var(--radius-md);
+      background: var(--glass-surface-subtle);
+    }
+
+    /* Pestaña 2: Horarios por día */
+    .new-schedule-form {
+      display: grid;
+      grid-template-columns: 1.3fr 1fr 1fr auto auto;
+      gap: 12px;
+      align-items: end;
+    }
+
+    .days-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 16px;
+    }
+
+    .day-card {
+      background: var(--glass-card);
+      backdrop-filter: blur(24px) saturate(180%);
+      -webkit-backdrop-filter: blur(24px) saturate(180%);
+      border: 1px solid var(--glass-border);
+      border-radius: 24px;
+      padding: 18px 20px;
+      box-shadow: var(--glass-shadow);
+    }
+
+    .day-card-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding-bottom: 10px;
+      margin-bottom: 12px;
+      border-bottom: 1px solid var(--glass-border-subtle);
+    }
+
+    .day-card-header h3 {
+      margin: 0;
+      font-size: 1.04rem;
+      color: var(--text-heading);
+    }
+
+    .slot-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px;
+      padding: 10px 12px;
+      border: 1px solid var(--glass-border-subtle);
+      border-radius: 14px;
+      margin-bottom: 8px;
+      background: var(--glass-surface-subtle);
+      transition: background var(--transicion), border-color var(--transicion);
+    }
+
+    .slot-row:last-child {
+      margin-bottom: 0;
+    }
+
+    .slot-row.is-inactive {
+      background: var(--neutral-fondo);
+      border-style: dashed;
+      color: var(--text-secondary);
+    }
+
+    .slot-time-label {
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      color: var(--text-heading);
+      font-size: 0.92rem;
+    }
+
+    .slot-row.is-inactive .slot-time-label {
+      color: var(--text-secondary);
+      text-decoration: line-through;
+    }
+
+    .slot-edit-form {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 6px;
+      width: 100%;
+    }
+
+    .slot-edit-form input[type="time"] {
+      width: auto;
+      min-height: 34px;
+      padding: 5px 10px;
+      font-size: 0.85rem;
+      border-radius: 10px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Switch toggle accesible */
+    .switch-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 5px 11px;
+      border-radius: var(--radius-pill);
+      border: 1px solid var(--glass-border-subtle);
+      background: var(--glass-surface-subtle);
+      font-size: 0.77rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all var(--transicion);
+    }
+
+    .switch-btn.is-on {
+      border-color: var(--exito-borde);
+      background: var(--exito-fondo);
+      color: var(--exito);
+    }
+
+    .switch-btn.is-off {
+      border-color: var(--neutral-borde);
+      background: var(--neutral-fondo);
+      color: var(--neutral);
+    }
+
+    /* Pestaña 3: Controles rápidos de existencia */
+    .stock-control-group {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .stock-step-btn {
+      width: 32px;
+      height: 32px;
+      border-radius: 50%;
+      border: 1px solid var(--glass-border-subtle);
+      background: var(--glass-surface-subtle);
+      color: var(--text-primary);
+      font-size: 1.05rem;
+      font-weight: 800;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: all var(--transicion);
+    }
+
+    .stock-step-btn:hover:not(:disabled) {
+      background: var(--guinda-soft);
+      border-color: var(--guinda-border);
+      color: var(--guinda);
+    }
+
+    .stock-step-btn:disabled {
+      opacity: 0.42;
+      cursor: not-allowed;
+    }
+
+    input.stock-num-input[type="number"] {
+      width: 68px;
+      min-height: 34px;
+      padding: 4px 6px;
+      text-align: center;
+      border: 1px solid var(--borde-input);
+      border-radius: 10px;
+      background: var(--glass-input);
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      color: var(--text-primary);
+    }
+
+    input.adm-date-inline[type="date"] {
+      width: auto;
+      min-height: 36px;
+      padding: 5px 10px;
+      border-radius: 12px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Pestaña 4: CSV y asistencia */
+    .csv-form-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr auto;
+      gap: 12px;
+      align-items: end;
+    }
+
+    .att-time-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 5px 11px;
+      border-radius: var(--radius-pill);
+      background: var(--exito-fondo);
+      border: 1px solid var(--exito-borde);
+      color: var(--exito);
+      font-weight: 700;
+      font-size: 0.82rem;
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Modal Liquid Glass */
+    .adm-modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 900;
+      background: var(--modal-overlay);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+
+    .adm-modal-backdrop[hidden] {
+      display: none;
+    }
+
+    .adm-modal {
+      width: min(100%, 500px);
+      background: var(--glass-card-strong);
+      backdrop-filter: blur(28px) saturate(180%);
+      -webkit-backdrop-filter: blur(28px) saturate(180%);
+      border: 1px solid var(--glass-border);
+      border-top: 3px solid var(--guinda);
+      border-radius: 32px;
+      box-shadow: var(--glass-shadow-lg);
+      padding: 24px;
+      max-height: 92vh;
+      overflow-y: auto;
+    }
+
+    .adm-modal-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+
+    .adm-modal-header h3 {
+      margin: 0;
+      color: var(--text-heading);
+      font-size: 1.18rem;
+    }
+
+    .adm-modal-close {
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      border: 1px solid var(--glass-border-subtle);
+      background: var(--glass-surface-subtle);
+      color: var(--text-secondary);
+      font-size: 1.2rem;
+      line-height: 1;
+      cursor: pointer;
+      transition: all var(--transicion);
+    }
+
+    .adm-modal-close:hover {
+      background: var(--glass-hover);
+      color: var(--text-primary);
+    }
+
+    .adm-form-row-2 {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+    }
+
+    .adm-checkbox-row {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.88rem;
+      font-weight: 600;
+      color: var(--text-primary);
+      cursor: pointer;
+    }
+
+    .adm-checkbox-row input[type="checkbox"] {
+      width: 18px;
+      height: 18px;
+      min-height: 0;
+      accent-color: var(--guinda);
+      cursor: pointer;
+    }
+
+    .adm-modal-actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 10px;
+      margin-top: 18px;
+      padding-top: 14px;
+      border-top: 1px solid var(--glass-border-subtle);
+    }
+
+    /* Toasts */
+    .adm-toast-container {
+      position: fixed;
+      right: 18px;
+      bottom: 18px;
+      z-index: 1000;
+      display: grid;
+      gap: 10px;
+      max-width: min(380px, calc(100vw - 36px));
+    }
+
+    .adm-toast {
+      padding: 12px 18px;
+      border-radius: var(--radius-pill);
+      color: #FFFFFF;
+      font-size: 0.86rem;
+      font-weight: 600;
+      backdrop-filter: blur(20px) saturate(180%);
+      -webkit-backdrop-filter: blur(20px) saturate(180%);
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.28);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      animation: admToastIn 0.25s var(--ease-apple);
+    }
+
+    .adm-toast-success { background: rgba(21, 128, 61, 0.92); }
+    .adm-toast-error { background: rgba(185, 28, 28, 0.92); }
+    .adm-toast-info { background: rgba(27, 42, 89, 0.92); }
+    .adm-toast-warning { background: rgba(180, 83, 9, 0.92); }
+
+    @keyframes admToastIn {
+      from { opacity: 0; transform: translateY(10px) scale(0.98); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+
+    .muted-small {
+      color: var(--text-secondary);
+      font-size: 0.8rem;
+    }
+
+    /* Responsivo Tablet y Móvil (Apple Music HIG) */
+    @media (max-width: 960px) {
+      .kpi-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      .new-schedule-form {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      .days-grid {
+        grid-template-columns: 1fr;
+      }
+      .pending-meta-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+
+    @media (max-width: 640px) {
+      .adm-card,
+      .dash-top,
+      .auth-gate-card {
+        padding: 18px 16px;
+        border-radius: 32px;
+      }
+
+      .kpi-card,
+      .pending-item,
+      .day-card {
+        padding: 15px 16px;
+        border-radius: 24px;
+      }
+
+      .kpi-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 10px;
+      }
+
+      .demo-access-grid,
+      .pending-meta-grid,
+      .new-schedule-form,
+      .csv-form-row,
+      .adm-form-row-2 {
+        grid-template-columns: 1fr;
+      }
+
+      /* Etiquetas compactas en el dock inferior de 49px para que quepan en 375px */
+      .tab-label-full {
+        display: none;
+      }
+
+      .tab-label-short {
+        display: inline;
+      }
+
+      .tab-icon {
+        display: none;
+      }
+
+      .tabs-floating-dock .tab-pill {
+        min-width: 17px;
+        height: 17px;
+        padding: 0 4px;
+        font-size: 0.66rem;
+      }
+
+      .admin-demo-pill {
+        padding: 3px 8px;
+        font-size: 0.68rem;
+      }
+
+      .adm-toast-container {
+        bottom: 72px;
+        right: 12px;
+        left: 12px;
+        max-width: none;
+      }
+
+      .pending-actions-bar {
+        flex-direction: column;
+        align-items: stretch;
+      }
+
+      .pending-btn-group {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+      }
+
+      .adm-search {
+        min-width: 0;
+        max-width: none;
+        width: 100%;
+      }
+    }
+
+    /* ============================================================
+       VIDRIO CLARO LUMINOSO EXCLUSIVO DE MODO CLARO
+       (Mantiene [data-theme="dark"] 100% intacto)
+       ============================================================ */
+    html[data-theme="light"] .adm-card,
+    html[data-theme="light"] .dash-top,
+    html[data-theme="light"] .auth-gate-card,
+    html[data-theme="light"] .kpi-card,
+    html[data-theme="light"] .day-card {
+      background: rgba(255, 255, 255, 0.74);
+      backdrop-filter: blur(24px) saturate(180%);
+      -webkit-backdrop-filter: blur(24px) saturate(180%);
+      border-color: rgba(255, 255, 255, 0.82);
+      box-shadow:
+        0 0 0 1px rgba(15, 23, 42, 0.06),
+        0 12px 32px rgba(15, 23, 42, 0.08),
+        inset 0 1px 0 rgba(255, 255, 255, 0.92);
+    }
+
+    html[data-theme="light"] .adm-card-accent,
+    html[data-theme="light"] .auth-gate-card {
+      border-top-color: #8B1538;
+    }
+
+    html[data-theme="light"] .pending-item {
+      background: rgba(255, 255, 255, 0.68);
+      border-color: rgba(139, 21, 56, 0.22);
+      border-left-color: #8B1538;
+    }
+
+    html[data-theme="light"] .slot-row,
+    html[data-theme="light"] .adm-table-wrap,
+    html[data-theme="light"] .demo-access-box,
+    html[data-theme="light"] .empty-state {
+      background: rgba(255, 255, 255, 0.66);
+      border-color: rgba(15, 23, 42, 0.09);
+    }
+
+    html[data-theme="light"] .adm-table th {
+      background: rgba(255, 255, 255, 0.74);
+      color: #334155;
+      border-bottom-color: rgba(15, 23, 42, 0.09);
+    }
+
+    html[data-theme="light"] .adm-table td {
+      color: #0F172A;
+      border-bottom-color: rgba(15, 23, 42, 0.07);
+    }
+
+    html[data-theme="light"] .adm-table tbody tr:hover {
+      background: rgba(255, 255, 255, 0.86);
+    }
+
+    html[data-theme="light"] .adm-input,
+    html[data-theme="light"] .adm-select,
+    html[data-theme="light"] .adm-textarea,
+    html[data-theme="light"] input.pending-comment-input[type="text"],
+    html[data-theme="light"] input.stock-num-input[type="number"] {
+      background: rgba(255, 255, 255, 0.82);
+      border-color: rgba(15, 23, 42, 0.12);
+      color: #0F172A;
+    }
+
+    html[data-theme="light"] .adm-input::placeholder,
+    html[data-theme="light"] .adm-textarea::placeholder,
+    html[data-theme="light"] input.pending-comment-input[type="text"]::placeholder {
+      color: #64748B;
+    }
+
+    html[data-theme="light"] .adm-btn-outline,
+    html[data-theme="light"] .filter-pill-btn,
+    html[data-theme="light"] .stock-step-btn,
+    html[data-theme="light"] .adm-modal-close,
+    html[data-theme="light"] .demo-quick-btn,
+    html[data-theme="light"] .mat-chip {
+      background: rgba(255, 255, 255, 0.78);
+      border-color: rgba(15, 23, 42, 0.10);
+      color: #0F172A;
+    }
+
+    html[data-theme="light"] .adm-btn-outline:hover:not(:disabled),
+    html[data-theme="light"] .filter-pill-btn:hover,
+    html[data-theme="light"] .demo-quick-btn:hover {
+      background: rgba(255, 255, 255, 0.94);
+      border-color: rgba(139, 21, 56, 0.30);
+    }
+
+    html[data-theme="light"] .filter-pill-btn.is-active,
+    html[data-theme="light"] .adm-btn-primary {
+      background: #8B1538;
+      border-color: transparent;
+      color: #FFFFFF;
+    }
+
+    html[data-theme="light"] .adm-btn-primary:hover:not(:disabled) {
+      background: #6E0F2B;
+    }
+
+    html[data-theme="light"] .adm-btn-ghost {
+      color: #334155;
+    }
+
+    html[data-theme="light"] .adm-btn-ghost:hover:not(:disabled) {
+      background: rgba(255, 255, 255, 0.72);
+      color: #0F172A;
+    }
+
+    html[data-theme="light"] .adm-modal {
+      background: rgba(255, 255, 255, 0.88);
+      border-color: rgba(255, 255, 255, 0.92);
+      border-top-color: #8B1538;
+    }
+
+    html[data-theme="light"] .adm-card-title,
+    html[data-theme="light"] .dash-top h1,
+    html[data-theme="light"] .auth-gate-card h1,
+    html[data-theme="light"] .day-card-header h3,
+    html[data-theme="light"] .pending-folio,
+    html[data-theme="light"] .slot-time-label,
+    html[data-theme="light"] .adm-field label,
+    html[data-theme="light"] .adm-modal-header h3 {
+      color: #1B2A59;
+    }
+
+    html[data-theme="light"] .adm-card-subtitle,
+    html[data-theme="light"] .dash-top-meta,
+    html[data-theme="light"] .auth-gate-desc,
+    html[data-theme="light"] .kpi-label,
+    html[data-theme="light"] .kpi-sub,
+    html[data-theme="light"] .muted-small,
+    html[data-theme="light"] .pending-meta-box strong {
+      color: #475569;
+    }
+
+    html[data-theme="light"] .kpi-card.is-guinda .kpi-value {
+      color: #8B1538;
+    }
+  </style>
+</head>
+<body class="admin-page">
+  <canvas id="une-granim-canvas" aria-hidden="true"></canvas>
+  <div class="floating-header-shell">
+    <header class="site-header floating-pill">
+      <div class="header-content">
+        <a class="brand" href="admin.html" aria-label="Panel del Taller de Soldadura UNE">
+          <span class="brand-mark" aria-hidden="true">UNE</span>
+          <span class="brand-text">
+            <strong>Universidad del Noreste</strong>
+            <small>Taller de Soldadura · Panel de Control</small>
+          </span>
+        </a>
+
+        <nav class="header-nav" aria-label="Navegación del panel">
+          <a class="btn-header" href="index.html">Vista del Alumno</a>
+          <div id="header-user-info" class="header-user" hidden>
+            <span id="header-user-name"></span>
+            <span id="header-user-role" class="admin-user-role"></span>
+          </div>
+          <button id="btn-logout" class="btn-header btn-header-accent" type="button" hidden>Cerrar sesión</button>
+        </nav>
+      </div>
+    </header>
+    <!--
+      From Uiverse.io by vinodjangid07 - https://uiverse.io/vinodjangid07/nasty-moose-44
+      MIT License, Copyright (c) vinodjangid07 (Vinod Jangid)
+    -->
+    <div class="menu-island-wrap">
+      <button type="button" id="menu-island-btn" class="uiv-menu-btn" data-menu-toggle aria-expanded="false" aria-controls="menu-island-popover" aria-haspopup="true" aria-label="Abrir menú de opciones" title="Menú de opciones">
+        <span class="uiv-menu-bar uiv-menu-bar2" aria-hidden="true"></span>
+        <span class="uiv-menu-bar uiv-menu-bar1" aria-hidden="true"></span>
+        <span class="uiv-menu-bar uiv-menu-bar2" aria-hidden="true"></span>
+      </button>
+
+      <div id="menu-island-popover" class="menu-island-popover" data-menu-popover role="menu" aria-hidden="true">
+        <p class="menu-popover-title">Apariencia</p>
+        <button type="button" id="theme-toggle-btn" class="menu-theme-btn" data-theme-toggle role="menuitem" aria-label="Cambiar tema">
+          <span class="menu-theme-icon" data-theme-icon aria-hidden="true"></span>
+          <span class="menu-theme-text">
+            <strong data-theme-label>Modo oscuro</strong>
+            <small data-theme-state>Activo: Claro</small>
+          </span>
+          <span class="menu-theme-switch" aria-hidden="true">
+            <span class="menu-theme-knob"></span>
+          </span>
+        </button>
+
+        <div class="menu-popover-divider" role="separator"></div>
+        <a class="menu-popover-link" href="index.html" role="menuitem" data-menu-close>
+          <span>Vista del Alumno</span>
+          <span aria-hidden="true">→</span>
+        </a>
+      </div>
+    </div>
+  </div>
+
+  <main class="admin-main page-content">
+    <div class="admin-demo-strip">
+      <span id="demo-badge" class="badge badge-demo admin-demo-pill" hidden>Modo prueba: datos de ejemplo</span>
+    </div>
+    <!-- Pantalla de inicio de sesión protegido para Administrador / Maestro -->
+    <section id="admin-auth-gate" class="auth-gate-wrap" aria-labelledby="auth-gate-title">
+      <div class="auth-gate-card">
+        <p class="eyebrow">Acceso restringido · Personal autorizado</p>
+        <h1 id="auth-gate-title">Panel de Administrador y Maestro</h1>
+        <p class="auth-gate-desc">
+          Inicia sesión con tu cuenta institucional <strong>@une.edu.mx</strong> con rol de
+          <strong>Administrador</strong> o <strong>Maestro</strong> para gestionar solicitudes, horarios, almacén y asistencia.
+        </p>
+
+        <div id="auth-gate-alert" class="adm-alert adm-alert-warning" role="alert" hidden></div>
+
+        <form id="admin-login-form" novalidate>
+          <div class="adm-field">
+            <label for="admin-email">Correo institucional</label>
+            <input
+              id="admin-email"
+              class="adm-input"
+              type="email"
+              autocomplete="email"
+              placeholder="admin.taller@une.edu.mx"
+              required
+            >
+          </div>
+
+          <div class="adm-field">
+            <label for="admin-password">Contraseña</label>
+            <div class="password-input-wrap">
+              <input
+                id="admin-password"
+                class="adm-input"
+                type="password"
+                autocomplete="current-password"
+                placeholder="Ingresa tu contraseña"
+                required
+              >
+              <button
+                id="toggle-admin-password"
+                class="password-toggle-btn"
+                type="button"
+                aria-label="Mostrar contraseña"
+                aria-pressed="false"
+                title="Mostrar u ocultar contraseña"
+              >
+                <svg id="eye-icon-open" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+                  <circle cx="12" cy="12" r="3"></circle>
+                </svg>
+                <svg id="eye-icon-closed" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden>
+                  <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"></path>
+                  <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"></path>
+                  <line x1="1" y1="1" x2="23" y2="23"></line>
+                </svg>
+              </button>
+            </div>
+          </div>
+
+          <div id="admin-login-error" class="adm-alert adm-alert-error" role="alert" hidden></div>
+
+          <button id="admin-login-submit" class="adm-btn adm-btn-primary" type="submit" style="width: 100%;">
+            Ingresar al panel
+          </button>
+        </form>
+
+        <div id="admin-demo-box" class="demo-access-box" hidden>
+          <h2>Accesos rápidos (Modo prueba)</h2>
+          <div class="demo-access-grid">
+            <button
+              type="button"
+              class="demo-quick-btn"
+              data-demo-email="admin.taller@une.edu.mx"
+              data-demo-pass="Admin2026!"
+            >
+              <strong>Administrador</strong>
+              <small>admin.taller@une.edu.mx</small>
+              <small>Clave: Admin2026!</small>
+            </button>
+            <button
+              type="button"
+              class="demo-quick-btn"
+              data-demo-email="carlos.mendez@une.edu.mx"
+              data-demo-pass="Maestro2026!"
+            >
+              <strong>Maestro</strong>
+              <small>carlos.mendez@une.edu.mx</small>
+              <small>Clave: Maestro2026!</small>
+            </button>
+          </div>
+        </div>
+
+        <div class="auth-gate-footer">
+          <a href="index.html">← Volver a la Vista del Alumno (index.html)</a>
+        </div>
+      </div>
+    </section>
+
+    <!-- Panel Principal (visible solo para roles administrador y maestro) -->
+    <section id="admin-dashboard" hidden>
+      <div class="dash-top">
+        <div>
+          <p class="eyebrow">Administración del Taller de Soldadura</p>
+          <h1>Panel de Control</h1>
+          <p id="dash-greeting" class="dash-top-meta"></p>
+        </div>
+        <div class="dash-top-actions">
+          <button id="btn-refresh-all" class="adm-btn adm-btn-outline adm-btn-sm" type="button">
+            ↻ Actualizar datos
+          </button>
+          <button id="btn-reset-demo" class="adm-btn adm-btn-outline adm-btn-sm" type="button" hidden>
+            Reiniciar datos demo
+          </button>
+        </div>
+      </div>
+
+      <!-- KPIs -->
+      <section class="kpi-grid" aria-label="Resumen rápido">
+        <button type="button" class="kpi-card is-guinda" data-jump-tab="solicitudes">
+          <span class="kpi-label">Solicitudes pendientes</span>
+          <span id="kpi-pendientes" class="kpi-value tabular-nums">0</span>
+          <span id="kpi-pendientes-sub" class="kpi-sub">En espera de resolución</span>
+        </button>
+
+        <button type="button" class="kpi-card is-success" data-jump-tab="asistencia">
+          <span class="kpi-label">Autorizadas hoy</span>
+          <span id="kpi-autorizadas-hoy" class="kpi-value tabular-nums">0</span>
+          <span id="kpi-autorizadas-sub" class="kpi-sub">0 autorizadas en total</span>
+        </button>
+
+        <button type="button" class="kpi-card is-danger" data-jump-tab="almacen">
+          <span class="kpi-label">Agotados / Bajo stock</span>
+          <span id="kpi-almacen-critico" class="kpi-value tabular-nums">0</span>
+          <span id="kpi-almacen-sub" class="kpi-sub">0 agotados · 0 bajo stock</span>
+        </button>
+
+        <button type="button" class="kpi-card is-navy" data-jump-tab="horarios">
+          <span class="kpi-label">Franjas activas</span>
+          <span id="kpi-franjas-activas" class="kpi-value tabular-nums">0</span>
+          <span id="kpi-franjas-sub" class="kpi-sub">De 0 configuradas</span>
+        </button>
+      </section>
+
+      <!-- Navegación por 4 pestañas (Cápsula 56px escritorio / Dock flotante inferior 49px móvil) -->
+      <nav class="admin-tabs tabs tabs-floating-dock" role="tablist" aria-label="Secciones del panel administrativo">
+        <button
+          id="tab-btn-solicitudes"
+          class="admin-tab-btn tab-btn is-active"
+          type="button"
+          role="tab"
+          aria-selected="true"
+          aria-controls="panel-solicitudes"
+          data-tab="solicitudes"
+        >
+          <svg class="tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"></path>
+            <rect x="9" y="3" width="6" height="4" rx="1"></rect>
+          </svg>
+          <span>Solicitudes</span>
+          <span id="tab-badge-pendientes" class="tab-pill is-zero">0</span>
+        </button>
+        <button
+          id="tab-btn-horarios"
+          class="admin-tab-btn tab-btn"
+          type="button"
+          role="tab"
+          aria-selected="false"
+          aria-controls="panel-horarios"
+          data-tab="horarios"
+        >
+          <svg class="tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="9"></circle>
+            <polyline points="12 7 12 12 15.5 14"></polyline>
+          </svg>
+          <span class="tab-label-full">Horarios del Taller</span>
+          <span class="tab-label-short">Horarios</span>
+        </button>
+        <button
+          id="tab-btn-almacen"
+          class="admin-tab-btn tab-btn"
+          type="button"
+          role="tab"
+          aria-selected="false"
+          aria-controls="panel-almacen"
+          data-tab="almacen"
+        >
+          <svg class="tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path>
+          </svg>
+          <span>Almacén</span>
+          <span id="tab-badge-agotados" class="tab-pill is-zero">0</span>
+        </button>
+        <button
+          id="tab-btn-asistencia"
+          class="admin-tab-btn tab-btn"
+          type="button"
+          role="tab"
+          aria-selected="false"
+          aria-controls="panel-asistencia"
+          data-tab="asistencia"
+        >
+          <svg class="tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"></path>
+            <path d="M9 14l2 2 4-4"></path>
+          </svg>
+          <span class="tab-label-full">Asistencia y Reportes</span>
+          <span class="tab-label-short">Asistencia</span>
+        </button>
+      </nav>
+
+      <!-- PESTAÑA 1: SOLICITUDES -->
+      <section id="panel-solicitudes" role="tabpanel" aria-labelledby="tab-btn-solicitudes">
+        <div class="adm-card adm-card-accent">
+          <div class="adm-card-header">
+            <div>
+              <h2 class="adm-card-title">Solicitudes pendientes de aprobación</h2>
+              <p class="adm-card-subtitle">
+                Aprueba o rechaza en un clic. Al aprobar se valida que no exista empalme y se descuenta la existencia en almacén.
+              </p>
+            </div>
+            <span id="pending-section-count" class="adm-badge adm-badge-pendiente tabular-nums">0 pendientes</span>
+          </div>
+          <div id="pending-requests-list" class="pending-grid"></div>
+        </div>
+
+        <div class="adm-card">
+          <div class="adm-card-header">
+            <div>
+              <h2 class="adm-card-title">Historial de solicitudes</h2>
+              <p class="adm-card-subtitle">Consulta todas las reservaciones registradas y filtra por estado o alumno.</p>
+            </div>
+          </div>
+
+          <div class="adm-toolbar">
+            <div class="filter-pills" role="group" aria-label="Filtrar por estado">
+              <button type="button" class="filter-pill-btn is-active" data-status-filter="todas">Todas</button>
+              <button type="button" class="filter-pill-btn" data-status-filter="pendiente">Pendiente</button>
+              <button type="button" class="filter-pill-btn" data-status-filter="autorizada">Autorizada</button>
+              <button type="button" class="filter-pill-btn" data-status-filter="rechazada">Rechazada</button>
+              <button type="button" class="filter-pill-btn" data-status-filter="cancelada">Cancelada</button>
+            </div>
+            <input
+              id="history-search"
+              class="adm-input adm-search"
+              type="search"
+              placeholder="Buscar por folio, alumno o matrícula..."
+              aria-label="Buscar solicitudes por folio o alumno"
+            >
+          </div>
+
+          <div class="adm-table-wrap">
+            <table class="adm-table">
+              <thead>
+                <tr>
+                  <th>Folio</th>
+                  <th>Fecha y horario</th>
+                  <th>Alumno</th>
+                  <th>Materiales solicitados</th>
+                  <th>Estado</th>
+                  <th>Comentario</th>
+                </tr>
+              </thead>
+              <tbody id="history-table-body"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- PESTAÑA 2: HORARIOS DEL TALLER -->
+      <section id="panel-horarios" role="tabpanel" aria-labelledby="tab-btn-horarios" hidden>
+        <div class="adm-card adm-card-accent">
+          <div class="adm-card-header">
+            <div>
+              <h2 class="adm-card-title">Agregar nueva franja horaria</h2>
+              <p class="adm-card-subtitle">
+                Las franjas activas se muestran de inmediato en el selector de horarios de la vista del alumno (index.html).
+              </p>
+            </div>
+          </div>
+
+          <form id="new-schedule-form" class="new-schedule-form" novalidate>
+            <div class="adm-field" style="margin-bottom: 0;">
+              <label for="sched-day">Día de la semana</label>
+              <select id="sched-day" class="adm-select" required>
+                <option value="1">Lunes</option>
+                <option value="2">Martes</option>
+                <option value="3">Miércoles</option>
+                <option value="4">Jueves</option>
+                <option value="5">Viernes</option>
+                <option value="6">Sábado</option>
+                <option value="7">Domingo</option>
+              </select>
+            </div>
+
+            <div class="adm-field" style="margin-bottom: 0;">
+              <label for="sched-start">Hora apertura</label>
+              <input id="sched-start" class="adm-input tabular-nums" type="time" value="08:00" required>
+            </div>
+
+            <div class="adm-field" style="margin-bottom: 0;">
+              <label for="sched-end">Hora cierre</label>
+              <input id="sched-end" class="adm-input tabular-nums" type="time" value="10:00" required>
+            </div>
+
+            <label class="adm-checkbox-row" style="min-height: 44px;">
+              <input id="sched-active" type="checkbox" checked>
+              Activa
+            </label>
+
+            <button id="btn-add-schedule" class="adm-btn adm-btn-primary" type="submit">
+              + Agregar franja
+            </button>
+          </form>
+
+          <div id="new-schedule-msg" class="adm-alert adm-alert-error" style="margin-top: 12px; margin-bottom: 0;" hidden></div>
+        </div>
+
+        <div class="adm-alert adm-alert-info">
+          <strong>Sincronización en vivo:</strong> Activar, desactivar o modificar horarios actualiza automáticamente la disponibilidad visible para los alumnos en <strong>index.html</strong>.
+        </div>
+
+        <div id="schedules-by-day" class="days-grid" aria-label="Horarios organizados por día de la semana"></div>
+      </section>
+
+      <!-- PESTAÑA 3: ALMACÉN -->
+      <section id="panel-almacen" role="tabpanel" aria-labelledby="tab-btn-almacen" hidden>
+        <div class="adm-card adm-card-accent">
+          <div class="adm-card-header">
+            <div>
+              <h2 class="adm-card-title">Almacén PIAR (Herramientas, Consumibles y EPP)</h2>
+              <p class="adm-card-subtitle">
+                Administra el catálogo y ajusta existencias en vivo (incluye cantidades decimales). Los ítems con existencia 0 se marcan como agotados en el Paso 3 del alumno.
+              </p>
+            </div>
+            <button id="btn-new-item" class="adm-btn adm-btn-primary" type="button">
+              + Nuevo ítem
+            </button>
+          </div>
+
+          <div class="adm-toolbar">
+            <div class="adm-toolbar-group">
+              <div class="filter-pills" role="group" aria-label="Filtrar almacén por tipo">
+                <button type="button" class="filter-pill-btn is-active" data-inv-type="todos">Todos</button>
+                <button type="button" class="filter-pill-btn" data-inv-type="herramienta">Herramientas</button>
+                <button type="button" class="filter-pill-btn" data-inv-type="consumible">Consumibles</button>
+                <button type="button" class="filter-pill-btn" data-inv-type="epp">EPP</button>
+              </div>
+              <label class="adm-checkbox-row" style="margin-left: 6px; font-size: 0.84rem;">
+                <input id="inventory-only-out" type="checkbox">
+                Solo agotados
+              </label>
+            </div>
+
+            <input
+              id="inventory-search"
+              class="adm-input adm-search"
+              type="search"
+              placeholder="Buscar por nombre, subcategoría, unidad u observaciones..."
+              aria-label="Buscar en almacén"
+            >
+          </div>
+
+          <div id="inventory-summary-bar" class="muted-small tabular-nums" style="margin-bottom: 10px;"></div>
+
+          <div class="adm-table-wrap">
+            <table class="adm-table">
+              <thead>
+                <tr>
+                  <th>Ítem</th>
+                  <th>Tipo</th>
+                  <th>Unidad</th>
+                  <th>Estado</th>
+                  <th>Existencia (ajuste rápido)</th>
+                  <th>Acciones</th>
+                </tr>
+              </thead>
+              <tbody id="inventory-table-body"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- PESTAÑA 4: ASISTENCIA Y REPORTES -->
+      <section id="panel-asistencia" role="tabpanel" aria-labelledby="tab-btn-asistencia" hidden>
+        <div class="adm-card adm-card-accent">
+          <div class="adm-card-header">
+            <div>
+              <h2 class="adm-card-title">Control de asistencia (Reservaciones autorizadas)</h2>
+              <p class="adm-card-subtitle">
+                Registra la hora real de entrada y salida de cada alumno en el taller.
+              </p>
+            </div>
+          </div>
+
+          <div class="adm-toolbar">
+            <div class="adm-toolbar-group">
+              <div class="filter-pills" role="group" aria-label="Modo de filtro de asistencia">
+                <button id="att-mode-date" type="button" class="filter-pill-btn is-active" data-att-mode="fecha">Por fecha</button>
+                <button id="att-mode-all" type="button" class="filter-pill-btn" data-att-mode="todas">Todas las autorizadas</button>
+              </div>
+
+              <div id="att-date-controls" class="adm-toolbar-group">
+                <input id="attendance-date" class="adm-input adm-date-inline" type="date" aria-label="Filtrar asistencia por fecha">
+                <button id="btn-att-today" type="button" class="adm-btn adm-btn-outline adm-btn-sm">Hoy</button>
+              </div>
+            </div>
+
+            <span id="attendance-count-label" class="muted-small tabular-nums"></span>
+          </div>
+
+          <div class="adm-table-wrap">
+            <table class="adm-table">
+              <thead>
+                <tr>
+                  <th>Folio</th>
+                  <th>Fecha y horario</th>
+                  <th>Alumno</th>
+                  <th>Materiales</th>
+                  <th>Entrada real</th>
+                  <th>Salida real</th>
+                </tr>
+              </thead>
+              <tbody id="attendance-table-body"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="adm-card">
+          <div class="adm-card-header">
+            <div>
+              <h2 class="adm-card-title">Exportar reporte CSV</h2>
+              <p class="adm-card-subtitle">
+                Descarga un archivo CSV compatible con Excel (UTF-8 con BOM) con las reservaciones del periodo seleccionado.
+              </p>
+            </div>
+          </div>
+
+          <form id="export-csv-form" class="csv-form-row" novalidate>
+            <div class="adm-field" style="margin-bottom: 0;">
+              <label for="csv-desde">Desde</label>
+              <input id="csv-desde" class="adm-input tabular-nums" type="date" required>
+            </div>
+
+            <div class="adm-field" style="margin-bottom: 0;">
+              <label for="csv-hasta">Hasta</label>
+              <input id="csv-hasta" class="adm-input tabular-nums" type="date" required>
+            </div>
+
+            <button id="btn-export-csv" class="adm-btn adm-btn-secondary" type="submit">
+              ⬇ Exportar reporte CSV
+            </button>
+          </form>
+
+          <div id="csv-feedback" class="adm-alert adm-alert-info" style="margin-top: 12px; margin-bottom: 0;" hidden></div>
+        </div>
+
+        <div class="adm-card">
+          <div class="adm-card-header">
+            <div>
+              <h2 class="adm-card-title">Bitácora de movimientos</h2>
+              <p class="adm-card-subtitle">Registro cronológico de aprobaciones, rechazos, ajustes de almacén, horarios y asistencias.</p>
+            </div>
+            <input
+              id="bitacora-search"
+              class="adm-input adm-search"
+              type="search"
+              placeholder="Filtrar por usuario, acción o detalle..."
+              aria-label="Filtrar bitácora"
+            >
+          </div>
+
+          <div class="adm-table-wrap">
+            <table class="adm-table">
+              <thead>
+                <tr>
+                  <th>Fecha y hora</th>
+                  <th>Usuario</th>
+                  <th>Acción</th>
+                  <th>Detalle</th>
+                </tr>
+              </thead>
+              <tbody id="bitacora-table-body"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+    </section>
+  </main>
+
+  <!-- Modal para crear / editar ítem de almacén -->
+  <div id="item-modal-backdrop" class="adm-modal-backdrop" hidden>
+    <div class="adm-modal" role="dialog" aria-modal="true" aria-labelledby="item-modal-title">
+      <div class="adm-modal-header">
+        <h3 id="item-modal-title">Nuevo ítem de almacén</h3>
+        <button id="item-modal-close" class="adm-modal-close" type="button" aria-label="Cerrar modal">×</button>
+      </div>
+
+      <form id="item-modal-form" novalidate>
+        <input id="item-id" type="hidden">
+
+        <div class="adm-field">
+          <label for="item-nombre">Nombre del ítem</label>
+          <input id="item-nombre" class="adm-input" type="text" placeholder="Ej. Careta electrónica fotosensible" required>
+        </div>
+
+        <div class="adm-form-row-2">
+          <div class="adm-field">
+            <label for="item-tipo">Tipo</label>
+            <select id="item-tipo" class="adm-select" required>
+              <option value="herramienta">Herramienta</option>
+              <option value="consumible">Consumible</option>
+              <option value="epp">EPP (Equipo de protección personal)</option>
+            </select>
+          </div>
+
+          <div class="adm-field">
+            <label for="item-subcategoria">Subcategoría</label>
+            <input id="item-subcategoria" class="adm-input" type="text" list="subcategoria-sugerencias" maxlength="80" placeholder="Ej. Eléctricas, Manuales, EPP...">
+            <datalist id="subcategoria-sugerencias">
+              <option value="Eléctricas"></option>
+              <option value="Manuales"></option>
+              <option value="Aporte"></option>
+              <option value="Abrasivos"></option>
+              <option value="EPP"></option>
+              <option value="Medición"></option>
+              <option value="PIAR-REDES"></option>
+            </datalist>
+          </div>
+        </div>
+
+        <div class="adm-form-row-2">
+          <div class="adm-field">
+            <label for="item-unidad">Unidad</label>
+            <input id="item-unidad" class="adm-input" type="text" list="unidad-sugerencias" placeholder="pza, kg, par, litro, caja..." required>
+            <datalist id="unidad-sugerencias">
+              <option value="pza"></option>
+              <option value="kg"></option>
+              <option value="par"></option>
+              <option value="litro"></option>
+              <option value="caja"></option>
+              <option value="m"></option>
+              <option value="lt"></option>
+              <option value="juego"></option>
+              <option value="rollo"></option>
+            </datalist>
+          </div>
+
+          <div class="adm-field">
+            <label for="item-existencia">Existencia</label>
+            <input id="item-existencia" class="adm-input tabular-nums" type="number" min="0" step="0.01" value="0" required>
+          </div>
+        </div>
+
+        <div class="adm-form-row-2" style="align-items: center;">
+          <div class="adm-field">
+            <label for="item-stock-maximo">Stock máximo (opcional)</label>
+            <input id="item-stock-maximo" class="adm-input tabular-nums" type="number" min="0" step="0.01" placeholder="Ej. 10">
+          </div>
+
+          <label class="adm-checkbox-row" style="margin-top: 8px;">
+            <input id="item-activo" type="checkbox" checked>
+            Ítem activo en catálogo
+          </label>
+        </div>
+
+        <div class="adm-field">
+          <label for="item-observaciones">Observaciones (opcional)</label>
+          <textarea id="item-observaciones" class="adm-textarea" rows="3" maxlength="300" placeholder="Opcional. Prefijos visuales: [ATENCIÓN], [STOCK BAJO] o [AGOTADO]"></textarea>
+        </div>
+
+        <div id="item-modal-error" class="adm-alert adm-alert-error" role="alert" hidden></div>
+
+        <div class="adm-modal-actions">
+          <button id="item-modal-cancel" class="adm-btn adm-btn-outline" type="button">Cancelar</button>
+          <button id="item-modal-save" class="adm-btn adm-btn-primary" type="submit">Guardar ítem</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div id="toast-container" class="adm-toast-container toast-container" aria-live="polite" aria-atomic="true"></div>
+
+  <footer class="site-footer">
+    <p>Universidad del Noreste · Sistema de Reservación y Control de Almacén — Taller de Soldadura</p>
+  </footer>
+
+  <!--
+    From Uiverse.io by abrahamcalsin - https://uiverse.io/abrahamcalsin/serious-turkey-52
+    MIT License, Copyright (c) abrahamcalsin (Abraham Calsin)
+  -->
+  <div id="taller-loader-overlay" class="taller-loader-overlay" aria-hidden="true">
+    <div class="taller-loader-card" role="status" aria-live="polite" aria-busy="true">
+      <div class="uiv-dot-spinner" aria-hidden="true">
+        <div class="uiv-dot-spinner__dot"></div>
+        <div class="uiv-dot-spinner__dot"></div>
+        <div class="uiv-dot-spinner__dot"></div>
+        <div class="uiv-dot-spinner__dot"></div>
+        <div class="uiv-dot-spinner__dot"></div>
+        <div class="uiv-dot-spinner__dot"></div>
+        <div class="uiv-dot-spinner__dot"></div>
+        <div class="uiv-dot-spinner__dot"></div>
+      </div>
+      <p id="taller-loader-message" class="taller-loader-message">Cargando...</p>
+      <p id="taller-loader-subtext" class="taller-loader-subtext"></p>
+    </div>
+  </div>
+
+  <script src="js/config.js"></script>
+  <script src="js/data.js"></script>
+  <script src="js/auth.js"></script>
+  <script src="js/api.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/granim@2.0.0/dist/granim.min.js"></script>
+  <script src="js/background.js"></script>
+  <script src="js/loader.js"></script>
+  <script src="js/admin.js"></script>
+</body>
+</html>
