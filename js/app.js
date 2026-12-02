@@ -528,7 +528,7 @@
         : /^\d{6}$/.test(matricula);
 
       if (!matriculaValid) {
-        setMessage(el.loginMessage, 'Ingresa tu matrícula de exactamente 6 dígitos numéricos (ej. 188768).', true);
+        setMessage(el.loginMessage, 'Ingresa tu clave de exactamente 6 dígitos numéricos (ej. 188768).', true);
         if (el.matricula) {
           el.matricula.focus();
         }
@@ -544,7 +544,7 @@
         if (!res || !res.ok || !res.usuario) {
           setMessage(
             el.loginMessage,
-            (res && res.mensaje) || 'No se pudo validar tu correo o matrícula.',
+            (res && res.mensaje) || 'No se pudo validar tu correo o clave.',
             true
           );
           return;
@@ -1022,7 +1022,7 @@
         '<section class="summary-block">' +
           '<h3>Datos del solicitante</h3>' +
           '<p><strong>Nombre:</strong> ' + escapeHtml(user.nombre || '—') + '</p>' +
-          '<p><strong>Matrícula:</strong> ' + escapeHtml(user.matricula || 'No aplica / Personal UNE') + '</p>' +
+          '<p><strong>Clave:</strong> ' + escapeHtml(user.matricula || 'No aplica / Personal UNE') + '</p>' +
           '<p><strong>Correo:</strong> ' + escapeHtml(user.correo || '—') + '</p>' +
         '</section>' +
         '<section class="summary-block">' +
@@ -1285,7 +1285,7 @@
           '<div class="receipt-box">' +
             '<h2>Datos del alumno</h2>' +
             '<p><strong>Nombre:</strong> ' + escapeHtml(user.nombre || '—') + '</p>' +
-            '<p><strong>Matrícula:</strong> ' + escapeHtml(user.matricula || 'No aplica') + '</p>' +
+            '<p><strong>Clave:</strong> ' + escapeHtml(user.matricula || 'No aplica') + '</p>' +
             '<p><strong>Correo:</strong> ' + escapeHtml(user.correo || '—') + '</p>' +
           '</div>' +
           '<div class="receipt-box">' +

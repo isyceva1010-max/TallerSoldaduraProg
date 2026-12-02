@@ -567,7 +567,7 @@ function procesarAprobacionUnClic(reservacion, alumno, materialesLista, horaEntr
       'y se notificó por correo institucional al alumno.',
     detalles: {
       folio: reservacion.folio,
-      alumno: (alumno.nombre || 'Alumno UNE') + (alumno.matricula ? ' (Matrícula: ' + alumno.matricula + ')' : ''),
+      alumno: (alumno.nombre || 'Alumno UNE') + (alumno.matricula ? ' (Clave: ' + alumno.matricula + ')' : ''),
       fechaUso: reservacion.fecha_uso,
       horario: horaEntrada + ' - ' + horaSalida,
       materiales: materialesLista
@@ -654,7 +654,7 @@ function procesarRechazoUnClic(reservacion, alumno, materialesLista, horaEntrada
     mensaje: 'La solicitud se marcó como RECHAZADA en Supabase, el horario quedó libre sin descontar inventario y se notificó al alumno por correo institucional.',
     detalles: {
       folio: reservacion.folio,
-      alumno: (alumno.nombre || 'Alumno UNE') + (alumno.matricula ? ' (Matrícula: ' + alumno.matricula + ')' : ''),
+      alumno: (alumno.nombre || 'Alumno UNE') + (alumno.matricula ? ' (Clave: ' + alumno.matricula + ')' : ''),
       fechaUso: reservacion.fecha_uso,
       horario: horaEntrada + ' - ' + horaSalida
     }
@@ -998,7 +998,7 @@ function construirCorreoRecepcionAlumno(datos) {
     '<div style="background-color:' + TEMA_UNE.fondo + ';border-left:4px solid ' + TEMA_UNE.guinda + ';padding:14px 16px;border-radius:6px;margin:16px 0;">' +
     '  <div style="font-size:13px;color:' + TEMA_UNE.textoSecundario + ';">Folio de seguimiento</div>' +
     '  <div style="font-size:20px;font-weight:bold;color:' + TEMA_UNE.azulMarino + ';margin-bottom:8px;">' + escaparHtml(datos.folio) + '</div>' +
-    '  <div><strong>Matrícula:</strong> ' + escaparHtml(datos.matricula) + '</div>' +
+    '  <div><strong>Clave:</strong> ' + escaparHtml(datos.matricula) + '</div>' +
     '  <div><strong>Fecha solicitada:</strong> ' + escaparHtml(datos.fechaUso) + '</div>' +
     '  <div><strong>Horario:</strong> ' + escaparHtml(datos.horaEntrada) + ' a ' + escaparHtml(datos.horaSalida) + '</div>' +
     '</div>' +
@@ -1021,7 +1021,7 @@ function construirCorreoSolicitudAdmin(datos) {
     '<div style="background-color:' + TEMA_UNE.fondo + ';border-left:4px solid ' + TEMA_UNE.azulMarino + ';padding:14px 16px;border-radius:6px;margin:16px 0;">' +
     '  <div><strong>Folio:</strong> <span style="color:' + TEMA_UNE.guinda + ';font-weight:bold;">' + escaparHtml(datos.folio) + '</span></div>' +
     '  <div><strong>Alumno:</strong> ' + escaparHtml(datos.nombreAlumno) + '</div>' +
-    '  <div><strong>Matrícula:</strong> ' + escaparHtml(datos.matricula) + '</div>' +
+    '  <div><strong>Clave:</strong> ' + escaparHtml(datos.matricula) + '</div>' +
     '  <div><strong>Correo institucional:</strong> ' + escaparHtml(datos.correoAlumno) + '</div>' +
     '  <div><strong>Fecha solicitada:</strong> ' + escaparHtml(datos.fechaUso) + '</div>' +
     '  <div><strong>Horario:</strong> ' + escaparHtml(datos.horaEntrada) + ' a ' + escaparHtml(datos.horaSalida) + '</div>' +

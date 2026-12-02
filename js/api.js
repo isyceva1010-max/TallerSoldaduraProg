@@ -972,7 +972,7 @@
         usuario: null,
         roles: [],
         creado: false,
-        mensaje: 'Ingresa una matrícula válida de exactamente 6 dígitos numéricos.'
+        mensaje: 'Ingresa una clave válida de exactamente 6 dígitos numéricos.'
       };
     }
 
@@ -1017,7 +1017,7 @@
             usuario: null,
             roles: [],
             creado: false,
-            mensaje: 'La matrícula no coincide con la registrada para este correo institucional.'
+            mensaje: 'La clave no coincide con la registrada para este correo institucional.'
           };
         }
 
@@ -1039,7 +1039,7 @@
           usuario: null,
           roles: [],
           creado: false,
-          mensaje: 'Esta matrícula ya está asociada a otro correo institucional.'
+          mensaje: 'Esta clave ya está asociada a otro correo institucional.'
         };
       }
 
@@ -1062,7 +1062,7 @@
       registrarBitacoraDemo(db, {
         id_usuario: nuevoId,
         accion: 'registro_alumno',
-        detalle: 'Registro automático de alumno ' + nuevoUsuario.nombre + ' (' + correoLimpio + ', matrícula ' + matriculaLimpia + ').'
+        detalle: 'Registro automático de alumno ' + nuevoUsuario.nombre + ' (' + correoLimpio + ', clave ' + matriculaLimpia + ').'
       });
       saveDemoDB(db);
 
@@ -1136,7 +1136,7 @@
             usuario: null,
             roles: [],
             creado: false,
-            mensaje: 'La matrícula no coincide con la registrada para este correo institucional.'
+            mensaje: 'La clave no coincide con la registrada para este correo institucional.'
           };
         }
 
@@ -1163,7 +1163,7 @@
           usuario: null,
           roles: [],
           creado: false,
-          mensaje: 'Esta matrícula ya está asociada a otro correo institucional.'
+          mensaje: 'Esta clave ya está asociada a otro correo institucional.'
         };
       }
 
@@ -1202,7 +1202,7 @@
       await registrarBitacoraSupabase(sb, {
         id_usuario: nuevo.id_usuario,
         accion: 'registro_alumno',
-        detalle: 'Registro automático de alumno ' + nombreNuevo + ' (' + correoLimpio + ', matrícula ' + matriculaLimpia + ').'
+        detalle: 'Registro automático de alumno ' + nombreNuevo + ' (' + correoLimpio + ', clave ' + matriculaLimpia + ').'
       });
 
       return {
@@ -2891,7 +2891,7 @@
       'Hora salida',
       'Estado',
       'Alumno',
-      'Matrícula',
+      'Clave',
       'Correo',
       'Materiales',
       'Entrada real',

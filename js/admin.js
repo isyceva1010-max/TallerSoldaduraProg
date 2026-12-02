@@ -244,7 +244,7 @@
       id_usuario: a.id_usuario || sol.id_alumno || null,
       nombre: a.nombre || 'Alumno sin nombre',
       correo: a.correo || '',
-      matricula: a.matricula || 'Sin matrícula'
+      matricula: a.matricula || 'Sin clave'
     };
   }
 
@@ -345,12 +345,10 @@
   function updateHeaderForSession(session) {
     var userInfo = $('header-user-info');
     var userName = $('header-user-name');
-    var userRole = $('header-user-role');
     var logoutBtn = $('btn-logout');
 
     if (session && session.usuario && hasAllowedRole(session.roles)) {
       userName.textContent = session.usuario.nombre || session.usuario.correo;
-      userRole.textContent = getRoleLabel(session.roles);
       userInfo.hidden = false;
       logoutBtn.hidden = false;
     } else {
@@ -729,7 +727,7 @@
           '      <div>' +
           escapeHTML(student.nombre) +
           '</div>' +
-          '      <div class="muted-small">Matrícula: ' +
+          '      <div class="muted-small">Clave: ' +
           escapeHTML(student.matricula) +
           ' · ' +
           escapeHTML(student.correo) +

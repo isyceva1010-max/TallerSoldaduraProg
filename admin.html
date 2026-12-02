@@ -18,17 +18,6 @@
       --adm-muted: var(--text-secondary);
     }
 
-    .admin-user-role {
-      padding: 2px 8px;
-      border-radius: var(--radius-pill);
-      background: var(--guinda);
-      color: var(--text-on-accent);
-      font-size: 0.7rem;
-      font-weight: 700;
-      text-transform: uppercase;
-      letter-spacing: 0.04em;
-    }
-
     .admin-demo-strip {
       display: flex;
       justify-content: flex-end;
@@ -1500,9 +1489,8 @@
           <a class="btn-header" href="index.html">Vista del Alumno</a>
           <div id="header-user-info" class="header-user" hidden>
             <span id="header-user-name"></span>
-            <span id="header-user-role" class="admin-user-role"></span>
           </div>
-          <button id="btn-logout" class="btn-header btn-header-accent" type="button" hidden>Cerrar sesión</button>
+          <button id="btn-logout" class="btn-header" type="button" hidden>Cerrar sesión</button>
         </nav>
       </div>
     </header>
@@ -1793,7 +1781,7 @@
               id="history-search"
               class="adm-input adm-search"
               type="search"
-              placeholder="Buscar por folio, alumno o matrícula..."
+              placeholder="Buscar por folio, alumno o clave..."
               aria-label="Buscar solicitudes por folio o alumno"
             >
           </div>
