@@ -123,7 +123,7 @@
         <div class="step-heading">
           <p class="step-kicker">Paso 1 de 4</p>
           <h2 id="login-title">Acceso institucional UNE</h2>
-          <p>Ingresa con tu correo institucional <strong>@une.edu.mx</strong> y contraseña.</p>
+          <p>Ingresa con tu correo institucional <strong>@une.edu.mx</strong> y tu matrícula de 6 dígitos.</p>
         </div>
 
         <form id="login-form" novalidate>
@@ -134,29 +134,35 @@
             </div>
 
             <div class="form-group">
-              <label for="password">Contraseña</label>
-              <div class="input-password-wrap">
-                <input id="password" name="password" type="password" autocomplete="current-password" placeholder="Ingresa tu contraseña" required>
-                <button id="toggle-password" class="password-toggle" type="button" aria-label="Mostrar contraseña" aria-pressed="false">
-                  <svg id="eye-icon-show" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
-                    <circle cx="12" cy="12" r="3"></circle>
-                  </svg>
-                  <svg id="eye-icon-hide" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden>
-                    <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"></path>
-                    <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"></path>
-                    <line x1="1" y1="1" x2="23" y2="23"></line>
-                  </svg>
-                </button>
-              </div>
+              <label for="login-matricula">Matrícula (6 dígitos)</label>
+              <input
+                type="text"
+                id="login-matricula"
+                name="matricula"
+                inputmode="numeric"
+                pattern="[0-9]{6}"
+                maxlength="6"
+                autocomplete="off"
+                placeholder="Ej. 188768"
+                required
+              >
             </div>
           </div>
 
-          <p class="field-help">Solo se permiten cuentas activas con dominio <strong>@une.edu.mx</strong>. La sesión se cierra automáticamente tras 30 minutos de inactividad.</p>
+          <p class="field-help">Solo se permiten cuentas con dominio <strong>@une.edu.mx</strong> y matrícula numérica de 6 dígitos. Si eres maestro o administrador, ingresa desde el <a href="admin.html">Panel Administrativo</a>.</p>
           <p id="login-message" class="form-message" role="alert"></p>
 
           <div class="form-actions">
-            <button id="login-submit" class="btn btn-primary" type="submit">Iniciar sesión y continuar</button>
+            <!--
+              From Uiverse.io by satyamchaudharydev - https://uiverse.io/satyamchaudharydev/rude-wolverine-24
+              MIT License, Copyright (c) satyamchaudharydev (satyam)
+            -->
+            <button id="login-submit" class="uiv-next-btn" type="submit">
+              <span class="uiv-next-label">Iniciar sesión y continuar</span>
+              <svg class="uiv-next-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <path fill-rule="evenodd" d="M12 2.25c-5.385 0-9.75 4.365-9.75 9.75s4.365 9.75 9.75 9.75 9.75-4.365 9.75-9.75S17.385 2.25 12 2.25zm4.28 10.28a.75.75 0 000-1.06l-3-3a.75.75 0 10-1.06 1.06l1.72 1.72H8.25a.75.75 0 000 1.5h5.69l-1.72 1.72a.75.75 0 101.06 1.06l3-3z" clip-rule="evenodd"></path>
+              </svg>
+            </button>
           </div>
         </form>
 
@@ -166,22 +172,18 @@
             <span class="badge badge-demo">Modo prueba</span>
           </div>
           <div class="demo-accounts-grid">
-            <button class="demo-account-btn" type="button" data-demo-email="juan.perez@une.edu.mx" data-demo-pass="Une2026!">
+            <button class="demo-account-btn" type="button" data-demo-email="juan.perez@une.edu.mx" data-demo-matricula="188001">
               <strong>Alumno · Juan Pérez</strong>
-              <small>juan.perez@une.edu.mx</small>
+              <small>juan.perez@une.edu.mx · Mat. 188001</small>
             </button>
-            <button class="demo-account-btn" type="button" data-demo-email="maria.garcia@une.edu.mx" data-demo-pass="Une2026!">
+            <button class="demo-account-btn" type="button" data-demo-email="maria.garcia@une.edu.mx" data-demo-matricula="188002">
               <strong>Alumna · María García</strong>
-              <small>maria.garcia@une.edu.mx</small>
+              <small>maria.garcia@une.edu.mx · Mat. 188002</small>
             </button>
-            <button class="demo-account-btn" type="button" data-demo-email="carlos.mendez@une.edu.mx" data-demo-pass="Maestro2026!">
-              <strong>Maestro · Carlos Méndez</strong>
-              <small>carlos.mendez@une.edu.mx</small>
-            </button>
-            <button class="demo-account-btn" type="button" data-demo-email="admin.taller@une.edu.mx" data-demo-pass="Admin2026!">
-              <strong>Admin · Laura Morales</strong>
-              <small>admin.taller@une.edu.mx</small>
-            </button>
+            <a class="demo-account-btn" href="admin.html" style="text-decoration: none;">
+              <strong>Personal · Maestro / Admin</strong>
+              <small>Ingresar con contraseña en Panel Admin →</small>
+            </a>
           </div>
         </div>
       </section>
@@ -218,7 +220,16 @@
 
         <div class="form-actions form-actions-spread">
           <button id="btn-step2-requests" class="btn btn-outline" type="button">Ver mis solicitudes</button>
-          <button id="schedule-next" class="btn btn-primary" type="button">Continuar a herramientas y consumibles</button>
+          <!--
+            From Uiverse.io by satyamchaudharydev - https://uiverse.io/satyamchaudharydev/rude-wolverine-24
+            MIT License, Copyright (c) satyamchaudharydev (satyam)
+          -->
+          <button id="schedule-next" class="uiv-next-btn" type="button">
+            <span class="uiv-next-label">Continuar a herramientas y consumibles</span>
+            <svg class="uiv-next-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path fill-rule="evenodd" d="M12 2.25c-5.385 0-9.75 4.365-9.75 9.75s4.365 9.75 9.75 9.75 9.75-4.365 9.75-9.75S17.385 2.25 12 2.25zm4.28 10.28a.75.75 0 000-1.06l-3-3a.75.75 0 10-1.06 1.06l1.72 1.72H8.25a.75.75 0 000 1.5h5.69l-1.72 1.72a.75.75 0 101.06 1.06l3-3z" clip-rule="evenodd"></path>
+            </svg>
+          </button>
         </div>
       </section>
 
@@ -267,7 +278,16 @@
 
         <div class="form-actions form-actions-spread">
           <button class="btn btn-outline" type="button" data-back-step="2">Regresar a horarios</button>
-          <button id="materials-next" class="btn btn-primary" type="button">Revisar y confirmar</button>
+          <!--
+            From Uiverse.io by satyamchaudharydev - https://uiverse.io/satyamchaudharydev/rude-wolverine-24
+            MIT License, Copyright (c) satyamchaudharydev (satyam)
+          -->
+          <button id="materials-next" class="uiv-next-btn" type="button">
+            <span class="uiv-next-label">Continuar a confirmación</span>
+            <svg class="uiv-next-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path fill-rule="evenodd" d="M12 2.25c-5.385 0-9.75 4.365-9.75 9.75s4.365 9.75 9.75 9.75 9.75-4.365 9.75-9.75S17.385 2.25 12 2.25zm4.28 10.28a.75.75 0 000-1.06l-3-3a.75.75 0 10-1.06 1.06l1.72 1.72H8.25a.75.75 0 000 1.5h5.69l-1.72 1.72a.75.75 0 101.06 1.06l3-3z" clip-rule="evenodd"></path>
+            </svg>
+          </button>
         </div>
       </section>
 
@@ -284,7 +304,16 @@
 
         <div id="confirmation-actions" class="form-actions form-actions-spread">
           <button class="btn btn-outline" type="button" data-back-step="3">Regresar a materiales</button>
-          <button id="confirm-request" class="btn btn-primary" type="button">Confirmar y enviar solicitud</button>
+          <!--
+            From Uiverse.io by satyamchaudharydev - https://uiverse.io/satyamchaudharydev/rude-wolverine-24
+            MIT License, Copyright (c) satyamchaudharydev (satyam)
+          -->
+          <button id="confirm-request" class="uiv-next-btn" type="button">
+            <span class="uiv-next-label">Confirmar y enviar solicitud</span>
+            <svg class="uiv-next-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path fill-rule="evenodd" d="M12 2.25c-5.385 0-9.75 4.365-9.75 9.75s4.365 9.75 9.75 9.75 9.75-4.365 9.75-9.75S17.385 2.25 12 2.25zm4.28 10.28a.75.75 0 000-1.06l-3-3a.75.75 0 10-1.06 1.06l1.72 1.72H8.25a.75.75 0 000 1.5h5.69l-1.72 1.72a.75.75 0 101.06 1.06l3-3z" clip-rule="evenodd"></path>
+            </svg>
+          </button>
         </div>
 
         <div id="confirmation-success" class="confirmation-success" role="status" hidden>

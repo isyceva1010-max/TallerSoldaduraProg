@@ -7,7 +7,78 @@
 (function () {
   'use strict';
 
-  var SEED_VERSION = 'piar-2026-12';
+  /* ------------------------------------------------------------------------
+   * Respaldo de configuración: si js/config.js no existe (p. ej. despliegue en
+   * Netlify sin ese archivo, que está en .gitignore) o le faltan claves, se
+   * completa con valores seguros. Regla ÚNICA para todo el sistema:
+   * DEMO_MODE es true salvo que esté explícitamente en `false`.
+   * ------------------------------------------------------------------------ */
+  var CONFIG_DEFAULTS = {
+    DEMO_MODE: true,
+    SUPABASE_URL: '',
+    SUPABASE_ANON_KEY: '',
+    APPS_SCRIPT_URL: '',
+    SESSION_TIMEOUT_MIN: 30,
+    INSTITUTION_DOMAIN: '@une.edu.mx'
+  };
+  var cfgPrevia = (window.APP_CONFIG && typeof window.APP_CONFIG === 'object') ? window.APP_CONFIG : {};
+  window.APP_CONFIG = Object.assign({}, CONFIG_DEFAULTS, cfgPrevia);
+  window.APP_CONFIG.DEMO_MODE = cfgPrevia.DEMO_MODE !== false;
+
+  /**
+   * Regla única de modo demo (compartida por auth.js, api.js, app.js y admin.js).
+   * @returns {boolean} true salvo que APP_CONFIG.DEMO_MODE sea explícitamente false.
+   */
+  function isDemoMode() {
+    return !(window.APP_CONFIG && window.APP_CONFIG.DEMO_MODE === false);
+  }
+
+  var SEED_VERSION = 'piar-2026-12-r2';
+  var SEED_VERSION_ANTERIOR = 'piar-2026-12';
+
+  /* Matrículas demo de 6 dígitos (alumnos sin contraseña). */
+  var MATRICULAS_DEMO = {
+    'juan.perez@une.edu.mx': '188001',
+    'maria.garcia@une.edu.mx': '188002'
+  };
+
+  /*
+   * Administradores reales. Solo se guarda el hash SHA-256 hex de su contraseña;
+   * las contraseñas se entregan por separado y NUNCA se escriben en el proyecto.
+   */
+  var ADMINS_REALES = [
+    {
+      id_usuario: 5,
+      nombre: 'J. Silva',
+      correo: 'jsilva@une.edu.mx',
+      contrasena_hash: '13ce808efdc665ec0393fcbc2369687529453d92fb8f6251eae88e64f1e997c6'
+    },
+    {
+      id_usuario: 6,
+      nombre: 'Administrador A188768',
+      correo: 'a188768@une.edu.mx',
+      contrasena_hash: 'c3bf15dc261bd6c06057b99f62b73e8c97f589563db5342d59e7ac11b3f151d6'
+    },
+    {
+      id_usuario: 7,
+      nombre: 'Administrador A188075',
+      correo: 'a188075@une.edu.mx',
+      contrasena_hash: '989c3138e2a2f767e807dc2d6d1978fe623765836781dd9c613898ffa6b37cd4'
+    }
+  ];
+  var ID_ROL_ADMIN = 3;
+
+  function buildAdminUsuario(admin, ahoraISO) {
+    return {
+      id_usuario: admin.id_usuario,
+      nombre: admin.nombre,
+      correo: admin.correo,
+      contrasena_hash: admin.contrasena_hash,
+      matricula: null,
+      activo: true,
+      creado_en: ahoraISO
+    };
+  }
 
   var DIAS_SEMANA = {
     1: 'Lunes',
@@ -203,8 +274,8 @@
           id_usuario: 1,
           nombre: 'Juan Pérez López',
           correo: 'juan.perez@une.edu.mx',
-          contrasena_hash: '889f64614c7a389b187395798de14cd5ed337cb3a155c4831453e28bf93e9590',
-          matricula: '20240105',
+          contrasena_hash: null,
+          matricula: '188001',
           activo: true,
           creado_en: ahoraISO
         },
@@ -212,8 +283,8 @@
           id_usuario: 2,
           nombre: 'María García Torres',
           correo: 'maria.garcia@une.edu.mx',
-          contrasena_hash: '889f64614c7a389b187395798de14cd5ed337cb3a155c4831453e28bf93e9590',
-          matricula: '20240218',
+          contrasena_hash: null,
+          matricula: '188002',
           activo: true,
           creado_en: ahoraISO
         },
@@ -235,14 +306,14 @@
           activo: true,
           creado_en: ahoraISO
         }
-      ],
+      ].concat(ADMINS_REALES.map(function (a) { return buildAdminUsuario(a, ahoraISO); })),
       usuario_rol: [
         { id_usuario: 1, id_rol: 1 },
         { id_usuario: 2, id_rol: 1 },
         { id_usuario: 3, id_rol: 2 },
         { id_usuario: 4, id_rol: 3 },
         { id_usuario: 4, id_rol: 2 }
-      ],
+      ].concat(ADMINS_REALES.map(function (a) { return { id_usuario: a.id_usuario, id_rol: ID_ROL_ADMIN }; })),
       horarios_apertura: buildHorariosIniciales(),
       almacen: buildAlmacenPIAR(ahoraISO),
       reservaciones: [
@@ -337,7 +408,12 @@
 
   window.TallerDataUtils = {
     SEED_VERSION: SEED_VERSION,
+    SEED_VERSION_ANTERIOR: SEED_VERSION_ANTERIOR,
+    MATRICULAS_DEMO: MATRICULAS_DEMO,
+    ADMINS_REALES: ADMINS_REALES,
+    ID_ROL_ADMIN: ID_ROL_ADMIN,
     DIAS_SEMANA: DIAS_SEMANA,
+    isDemoMode: isDemoMode,
     getLocalDate: getLocalDate,
     getDiaSemanaISO: getDiaSemanaISO,
     getProximoDiaHabil: getProximoDiaHabil,

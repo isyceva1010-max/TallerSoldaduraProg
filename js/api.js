@@ -31,6 +31,9 @@
   }
 
   function isDemoMode() {
+    if (window.TallerDataUtils && typeof window.TallerDataUtils.isDemoMode === 'function') {
+      return window.TallerDataUtils.isDemoMode();
+    }
     return getConfig().DEMO_MODE === true;
   }
 
@@ -41,7 +44,7 @@
     if (window.DEMO_SEED && window.DEMO_SEED.seed_version) {
       return String(window.DEMO_SEED.seed_version);
     }
-    return 'piar-2026-12';
+    return 'piar-2026-12-r2';
   }
 
   /**
@@ -370,24 +373,95 @@
     return seed;
   }
 
+  function migrarDesdePiarR1(db, expectedVersion) {
+    var utils = window.TallerDataUtils || {};
+    var matriculasDemo = utils.MATRICULAS_DEMO || {
+      'juan.perez@une.edu.mx': '188001',
+      'maria.garcia@une.edu.mx': '188002'
+    };
+    var adminsReales = Array.isArray(utils.ADMINS_REALES) ? utils.ADMINS_REALES : [];
+    var idRolAdmin = Number(utils.ID_ROL_ADMIN) || 3;
+    var ahoraISO = new Date().toISOString();
+
+    if (!Array.isArray(db.usuario_rol)) {
+      db.usuario_rol = [];
+    }
+
+    // Actualizar matrículas de alumnos demo a 6 dígitos y limpiar contrasena_hash
+    db.usuarios.forEach(function (u) {
+      var correo = String(u && u.correo || '').trim().toLowerCase();
+      if (Object.prototype.hasOwnProperty.call(matriculasDemo, correo)) {
+        u.matricula = matriculasDemo[correo];
+        u.contrasena_hash = null;
+      }
+    });
+
+    // Agregar los nuevos administradores reales sin borrar reservaciones ni inventario
+    adminsReales.forEach(function (admin) {
+      var correoAdmin = String(admin.correo || '').trim().toLowerCase();
+      var existente = db.usuarios.find(function (u) {
+        return String(u && u.correo || '').trim().toLowerCase() === correoAdmin;
+      });
+      var idUsuarioAdmin;
+
+      if (!existente) {
+        var idOcupado = db.usuarios.some(function (u) {
+          return Number(u.id_usuario) === Number(admin.id_usuario);
+        });
+        idUsuarioAdmin = idOcupado ? nextId(db.usuarios, 'id_usuario') : Number(admin.id_usuario);
+        db.usuarios.push({
+          id_usuario: idUsuarioAdmin,
+          nombre: admin.nombre,
+          correo: correoAdmin,
+          contrasena_hash: admin.contrasena_hash,
+          matricula: null,
+          activo: true,
+          creado_en: ahoraISO
+        });
+      } else {
+        idUsuarioAdmin = Number(existente.id_usuario);
+        existente.contrasena_hash = admin.contrasena_hash;
+        existente.activo = true;
+      }
+
+      var tieneRolAdmin = db.usuario_rol.some(function (ur) {
+        return Number(ur.id_usuario) === idUsuarioAdmin && Number(ur.id_rol) === idRolAdmin;
+      });
+      if (!tieneRolAdmin) {
+        db.usuario_rol.push({ id_usuario: idUsuarioAdmin, id_rol: idRolAdmin });
+      }
+    });
+
+    db.seed_version = expectedVersion;
+    saveDemoDB(db);
+    return db;
+  }
+
   /**
-   * Carga la base local demo. Si la versión `seed_version` en localStorage no coincide
-   * con la semilla actual (p. ej. migración al catálogo real PIAR de 50 artículos),
-   * reemplaza automáticamente la base demo para evitar referencias a IDs obsoletos
-   * sin requerir que el usuario borre caché manualmente.
+   * Carga la base local demo.
+   * - Si coincide con la versión esperada, la devuelve intacta.
+   * - Si tiene la versión anterior (`piar-2026-12`), migra incrementalmente
+   *   agregando los nuevos administradores y matrículas de 6 dígitos SIN borrar
+   *   reservaciones ni inventario actual.
+   * - Si es más antigua o inválida, reemplaza con semilla fresca.
    */
   function loadDemoDB() {
     var expectedVersion = getExpectedSeedVersion();
+    var prevVersion = (window.TallerDataUtils && window.TallerDataUtils.SEED_VERSION_ANTERIOR) || 'piar-2026-12';
     try {
       var raw = localStorage.getItem(DB_STORAGE_KEY);
       if (raw) {
         var parsed = JSON.parse(raw);
         if (parsed &&
-            parsed.seed_version === expectedVersion &&
             Array.isArray(parsed.usuarios) &&
             Array.isArray(parsed.horarios_apertura) &&
             Array.isArray(parsed.almacen)) {
-          return parsed;
+          if (parsed.seed_version === expectedVersion) {
+            return parsed;
+          }
+          if (parsed.seed_version === prevVersion) {
+            return migrarDesdePiarR1(parsed, expectedVersion);
+          }
         }
       }
     } catch (error) {
@@ -845,6 +919,305 @@
         ok: false,
         usuario: null,
         roles: [],
+        mensaje: 'No fue posible validar el acceso: ' + (error && error.message ? error.message : 'Error de conexión.')
+      };
+    }
+  }
+
+  function validarMatricula(matricula) {
+    if (window.TallerAuth && typeof window.TallerAuth.validarMatricula === 'function') {
+      return window.TallerAuth.validarMatricula(matricula);
+    }
+    return typeof matricula === 'string' && /^\d{6}$/.test(matricula.trim());
+  }
+
+  function derivarNombreDesdeCorreo(correo) {
+    var local = String(correo || '').split('@')[0] || '';
+    if (!local) {
+      return 'Alumno UNE';
+    }
+    if (/^[a-z]\d{4,}$/i.test(local)) {
+      return 'Alumno ' + local.toUpperCase();
+    }
+    var palabras = local.replace(/[._-]+/g, ' ').trim().split(/\s+/).filter(Boolean);
+    if (!palabras.length) {
+      return 'Alumno UNE';
+    }
+    return palabras.map(function (p) {
+      return p.charAt(0).toUpperCase() + p.slice(1).toLowerCase();
+    }).join(' ');
+  }
+
+  /**
+   * Acceso de alumnos sin contraseña: correo institucional @une.edu.mx + matrícula de 6 dígitos.
+   * Si el correo no existe y la matrícula está libre, crea automáticamente el registro de alumno.
+   */
+  async function loginAlumno(correo, matricula) {
+    var correoLimpio = String(correo || '').trim().toLowerCase();
+    var matriculaLimpia = String(matricula || '').trim();
+
+    if (!validarCorreoInstitucional(correoLimpio)) {
+      return {
+        ok: false,
+        usuario: null,
+        roles: [],
+        creado: false,
+        mensaje: 'Ingresa un correo institucional válido con terminación ' + getConfig().INSTITUTION_DOMAIN + '.'
+      };
+    }
+
+    if (!validarMatricula(matriculaLimpia)) {
+      return {
+        ok: false,
+        usuario: null,
+        roles: [],
+        creado: false,
+        mensaje: 'Ingresa una matrícula válida de exactamente 6 dígitos numéricos.'
+      };
+    }
+
+    if (isDemoMode()) {
+      var db = loadDemoDB();
+      var usuario = db.usuarios.find(function (u) {
+        return String(u.correo || '').trim().toLowerCase() === correoLimpio;
+      });
+
+      if (usuario) {
+        if (!usuario.activo) {
+          return {
+            ok: false,
+            usuario: null,
+            roles: [],
+            creado: false,
+            mensaje: 'Tu cuenta se encuentra inactiva. Contacta a la administración del taller.'
+          };
+        }
+
+        var rolesIds = db.usuario_rol
+          .filter(function (ur) { return Number(ur.id_usuario) === Number(usuario.id_usuario); })
+          .map(function (ur) { return Number(ur.id_rol); });
+
+        var rolesUsuario = db.roles
+          .filter(function (r) { return rolesIds.indexOf(Number(r.id_rol)) !== -1; })
+          .map(function (r) { return r.nombre_rol; });
+
+        if (rolesUsuario.indexOf('alumno') === -1) {
+          return {
+            ok: false,
+            usuario: null,
+            roles: [],
+            creado: false,
+            mensaje: 'Esta cuenta pertenece a personal docente o administrativo. Ingresa desde el Panel de Administrador.'
+          };
+        }
+
+        if (String(usuario.matricula || '').trim() !== matriculaLimpia) {
+          return {
+            ok: false,
+            usuario: null,
+            roles: [],
+            creado: false,
+            mensaje: 'La matrícula no coincide con la registrada para este correo institucional.'
+          };
+        }
+
+        return {
+          ok: true,
+          usuario: sanitizarUsuario(usuario),
+          roles: rolesUsuario,
+          creado: false,
+          mensaje: 'Acceso verificado correctamente.'
+        };
+      }
+
+      var matriculaDuplicada = db.usuarios.find(function (u) {
+        return u.matricula && String(u.matricula).trim() === matriculaLimpia;
+      });
+      if (matriculaDuplicada) {
+        return {
+          ok: false,
+          usuario: null,
+          roles: [],
+          creado: false,
+          mensaje: 'Esta matrícula ya está asociada a otro correo institucional.'
+        };
+      }
+
+      var nuevoId = nextId(db.usuarios, 'id_usuario');
+      var nuevoUsuario = {
+        id_usuario: nuevoId,
+        nombre: derivarNombreDesdeCorreo(correoLimpio),
+        correo: correoLimpio,
+        contrasena_hash: null,
+        matricula: matriculaLimpia,
+        activo: true,
+        creado_en: new Date().toISOString()
+      };
+      db.usuarios.push(nuevoUsuario);
+
+      var rolAlumno = db.roles.find(function (r) { return r.nombre_rol === 'alumno'; });
+      var idRolAlumno = rolAlumno ? Number(rolAlumno.id_rol) : 1;
+      db.usuario_rol.push({ id_usuario: nuevoId, id_rol: idRolAlumno });
+
+      registrarBitacoraDemo(db, {
+        id_usuario: nuevoId,
+        accion: 'registro_alumno',
+        detalle: 'Registro automático de alumno ' + nuevoUsuario.nombre + ' (' + correoLimpio + ', matrícula ' + matriculaLimpia + ').'
+      });
+      saveDemoDB(db);
+
+      return {
+        ok: true,
+        usuario: sanitizarUsuario(nuevoUsuario),
+        roles: ['alumno'],
+        creado: true,
+        mensaje: '¡Bienvenido! Tu registro de alumno se creó automáticamente.'
+      };
+    }
+
+    try {
+      var sb = getSupabaseClient();
+      var userRes = await sb
+        .from('usuarios')
+        .select('id_usuario, nombre, correo, matricula, activo, creado_en')
+        .ilike('correo', correoLimpio)
+        .limit(1);
+
+      if (userRes.error) {
+        throw userRes.error;
+      }
+
+      var filaUsuario = userRes.data && userRes.data[0];
+      if (filaUsuario) {
+        if (!filaUsuario.activo) {
+          return {
+            ok: false,
+            usuario: null,
+            roles: [],
+            creado: false,
+            mensaje: 'Tu cuenta se encuentra inactiva. Contacta a la administración del taller.'
+          };
+        }
+
+        var urRes = await sb
+          .from('usuario_rol')
+          .select('id_rol')
+          .eq('id_usuario', filaUsuario.id_usuario);
+        if (urRes.error) {
+          throw urRes.error;
+        }
+
+        var idsRoles = (urRes.data || []).map(function (r) { return r.id_rol; });
+        var nombresRoles = [];
+        if (idsRoles.length) {
+          var rolesRes = await sb
+            .from('roles')
+            .select('id_rol, nombre_rol')
+            .in('id_rol', idsRoles);
+          if (rolesRes.error) {
+            throw rolesRes.error;
+          }
+          nombresRoles = (rolesRes.data || []).map(function (r) { return r.nombre_rol; });
+        }
+
+        if (nombresRoles.indexOf('alumno') === -1) {
+          return {
+            ok: false,
+            usuario: null,
+            roles: [],
+            creado: false,
+            mensaje: 'Esta cuenta pertenece a personal docente o administrativo. Ingresa desde el Panel de Administrador.'
+          };
+        }
+
+        if (String(filaUsuario.matricula || '').trim() !== matriculaLimpia) {
+          return {
+            ok: false,
+            usuario: null,
+            roles: [],
+            creado: false,
+            mensaje: 'La matrícula no coincide con la registrada para este correo institucional.'
+          };
+        }
+
+        return {
+          ok: true,
+          usuario: sanitizarUsuario(filaUsuario),
+          roles: nombresRoles,
+          creado: false,
+          mensaje: 'Acceso verificado correctamente.'
+        };
+      }
+
+      var dupRes = await sb
+        .from('usuarios')
+        .select('id_usuario')
+        .eq('matricula', matriculaLimpia)
+        .limit(1);
+      if (dupRes.error) {
+        throw dupRes.error;
+      }
+      if (dupRes.data && dupRes.data.length > 0) {
+        return {
+          ok: false,
+          usuario: null,
+          roles: [],
+          creado: false,
+          mensaje: 'Esta matrícula ya está asociada a otro correo institucional.'
+        };
+      }
+
+      var nombreNuevo = derivarNombreDesdeCorreo(correoLimpio);
+      var insertRes = await sb
+        .from('usuarios')
+        .insert({
+          nombre: nombreNuevo,
+          correo: correoLimpio,
+          contrasena_hash: null,
+          matricula: matriculaLimpia,
+          activo: true
+        })
+        .select('id_usuario, nombre, correo, matricula, activo, creado_en')
+        .single();
+
+      if (insertRes.error) {
+        throw insertRes.error;
+      }
+
+      var nuevo = insertRes.data;
+      var rolRes = await sb
+        .from('roles')
+        .select('id_rol')
+        .eq('nombre_rol', 'alumno')
+        .limit(1);
+      var idRol = (rolRes.data && rolRes.data[0]) ? rolRes.data[0].id_rol : 1;
+
+      var asignarRes = await sb
+        .from('usuario_rol')
+        .insert({ id_usuario: nuevo.id_usuario, id_rol: idRol });
+      if (asignarRes.error) {
+        throw asignarRes.error;
+      }
+
+      await registrarBitacoraSupabase(sb, {
+        id_usuario: nuevo.id_usuario,
+        accion: 'registro_alumno',
+        detalle: 'Registro automático de alumno ' + nombreNuevo + ' (' + correoLimpio + ', matrícula ' + matriculaLimpia + ').'
+      });
+
+      return {
+        ok: true,
+        usuario: sanitizarUsuario(nuevo),
+        roles: ['alumno'],
+        creado: true,
+        mensaje: '¡Bienvenido! Tu registro de alumno se creó automáticamente.'
+      };
+    } catch (error) {
+      return {
+        ok: false,
+        usuario: null,
+        roles: [],
+        creado: false,
         mensaje: 'No fue posible validar el acceso: ' + (error && error.message ? error.message : 'Error de conexión.')
       };
     }
@@ -2593,6 +2966,7 @@
 
   window.TallerAPI = {
     login: login,
+    loginAlumno: loginAlumno,
     getHorariosApertura: getHorariosApertura,
     getReservacionesPorFecha: getReservacionesPorFecha,
     getAlmacen: getAlmacen,

@@ -32,13 +32,13 @@ CREATE TABLE roles (
   nombre_rol TEXT NOT NULL UNIQUE CHECK (nombre_rol IN ('alumno', 'maestro', 'administrador'))
 );
 
--- 2) usuarios: Alumnos, maestros y administradores con correo @une.edu.mx
+-- 2) usuarios: Alumnos (sin contraseña, matrícula de 6 dígitos), maestros y administradores (@une.edu.mx)
 CREATE TABLE usuarios (
   id_usuario SERIAL PRIMARY KEY,
   nombre TEXT NOT NULL,
   correo TEXT NOT NULL UNIQUE CHECK (lower(correo) LIKE '%@une.edu.mx'),
-  contrasena_hash TEXT NOT NULL,
-  matricula TEXT NULL,
+  contrasena_hash TEXT NULL,
+  matricula TEXT NULL CHECK (matricula IS NULL OR matricula ~ '^[0-9]{6}$'),
   activo BOOLEAN NOT NULL DEFAULT TRUE,
   creado_en TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
@@ -183,15 +183,19 @@ INSERT INTO roles (id_rol, nombre_rol) VALUES
   (2, 'maestro'),
   (3, 'administrador');
 
--- 4.2 Usuarios demo (contraseñas con SHA-256 hex exacto):
---   Une2026!     => 889f64614c7a389b187395798de14cd5ed337cb3a155c4831453e28bf93e9590
+-- 4.2 Usuarios (alumnos con matrícula de 6 dígitos sin contraseña;
+--     personal docente/administrativo con contraseña en SHA-256 hex):
 --   Maestro2026! => ea8ee62183eec56bec05de7eeb2ac348ca765846c76a79ef26034eca2fd2b0db
 --   Admin2026!   => 04445e6487736590d1ef50186b414e737e0164683cbbec64e00e73c000fd3bef
+--   (Las contraseñas de los 3 administradores reales se entregan por separado.)
 INSERT INTO usuarios (id_usuario, nombre, correo, contrasena_hash, matricula, activo) VALUES
-  (1, 'Juan Pérez López',       'juan.perez@une.edu.mx',    '889f64614c7a389b187395798de14cd5ed337cb3a155c4831453e28bf93e9590', '20240105', TRUE),
-  (2, 'María García Torres',    'maria.garcia@une.edu.mx',  '889f64614c7a389b187395798de14cd5ed337cb3a155c4831453e28bf93e9590', '20240218', TRUE),
-  (3, 'Ing. Carlos Méndez Ruiz','carlos.mendez@une.edu.mx', 'ea8ee62183eec56bec05de7eeb2ac348ca765846c76a79ef26034eca2fd2b0db', NULL,       TRUE),
-  (4, 'Ing. Laura Morales Vega','admin.taller@une.edu.mx',  '04445e6487736590d1ef50186b414e737e0164683cbbec64e00e73c000fd3bef', NULL,       TRUE);
+  (1, 'Juan Pérez López',        'juan.perez@une.edu.mx',    NULL,                                                                '188001', TRUE),
+  (2, 'María García Torres',     'maria.garcia@une.edu.mx',  NULL,                                                                '188002', TRUE),
+  (3, 'Ing. Carlos Méndez Ruiz', 'carlos.mendez@une.edu.mx', 'ea8ee62183eec56bec05de7eeb2ac348ca765846c76a79ef26034eca2fd2b0db',  NULL,     TRUE),
+  (4, 'Ing. Laura Morales Vega', 'admin.taller@une.edu.mx',  '04445e6487736590d1ef50186b414e737e0164683cbbec64e00e73c000fd3bef',  NULL,     TRUE),
+  (5, 'J. Silva',                'jsilva@une.edu.mx',        '13ce808efdc665ec0393fcbc2369687529453d92fb8f6251eae88e64f1e997c6',  NULL,     TRUE),
+  (6, 'Administrador A188768',   'a188768@une.edu.mx',       'c3bf15dc261bd6c06057b99f62b73e8c97f589563db5342d59e7ac11b3f151d6',  NULL,     TRUE),
+  (7, 'Administrador A188075',   'a188075@une.edu.mx',       '989c3138e2a2f767e807dc2d6d1978fe623765836781dd9c613898ffa6b37cd4',  NULL,     TRUE);
 
 -- 4.3 Asignación de roles
 INSERT INTO usuario_rol (id_usuario, id_rol) VALUES
@@ -199,7 +203,10 @@ INSERT INTO usuario_rol (id_usuario, id_rol) VALUES
   (2, 1), -- María García Torres: alumno
   (3, 2), -- Ing. Carlos Méndez Ruiz: maestro
   (4, 3), -- Ing. Laura Morales Vega: administrador
-  (4, 2); -- Ing. Laura Morales Vega: maestro
+  (4, 2), -- Ing. Laura Morales Vega: maestro
+  (5, 3), -- J. Silva: administrador
+  (6, 3), -- Administrador A188768: administrador
+  (7, 3); -- Administrador A188075: administrador
 
 -- 4.4 Horarios de apertura
 -- Lunes (1) a Viernes (5): 4 franjas activas cada día

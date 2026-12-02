@@ -78,6 +78,29 @@
   }
 
   /**
+   * Limpia un valor de matrícula conservando solo dígitos (máximo 6).
+   * @param {string|number} valor
+   * @returns {string}
+   */
+  function normalizarMatricula(valor) {
+    return String(valor === undefined || valor === null ? '' : valor)
+      .replace(/\D/g, '')
+      .slice(0, 6);
+  }
+
+  /**
+   * Valida estrictamente que una matrícula tenga exactamente 6 dígitos numéricos.
+   * @param {string} matricula
+   * @returns {boolean}
+   */
+  function validarMatricula(matricula) {
+    if (typeof matricula !== 'string') {
+      return false;
+    }
+    return /^\d{6}$/.test(matricula.trim());
+  }
+
+  /**
    * Guarda la sesión en localStorage con marca de tiempo de última actividad.
    * @param {{ usuario: Object, roles: string[] }} datos
    * @returns {{ usuario: Object, roles: string[], lastActivity: number }}
@@ -289,6 +312,8 @@
 
   window.TallerAuth = {
     validarCorreoInstitucional: validarCorreoInstitucional,
+    normalizarMatricula: normalizarMatricula,
+    validarMatricula: validarMatricula,
     guardarSesion: guardarSesion,
     getSesion: getSesion,
     cerrarSesion: cerrarSesion,

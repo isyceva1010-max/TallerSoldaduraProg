@@ -64,12 +64,14 @@ TallerSoldaduraProg/
 
 Al abrir `index.html` o `admin.html` en `DEMO_MODE: true` (o tras ejecutar `supabase/schema.sql`), están disponibles las siguientes cuentas institucionales de ejemplo:
 
-| Nombre | Correo institucional | Contraseña | Matrícula | Rol(es) |
+| Nombre | Correo institucional | Acceso / Contraseña | Matrícula | Rol(es) |
 | :--- | :--- | :--- | :--- | :--- |
-| Juan Pérez López | `juan.perez@une.edu.mx` | `Une2026!` | `20240105` | `alumno` |
-| María García Torres | `maria.garcia@une.edu.mx` | `Une2026!` | `20240218` | `alumno` |
+| Juan Pérez López | `juan.perez@une.edu.mx` | Sin contraseña (solo matrícula) | `188001` | `alumno` |
+| María García Torres | `maria.garcia@une.edu.mx` | Sin contraseña (solo matrícula) | `188002` | `alumno` |
 | Ing. Carlos Méndez Ruiz | `carlos.mendez@une.edu.mx` | `Maestro2026!` | — | `maestro` |
 | Ing. Laura Morales Vega | `admin.taller@une.edu.mx` | `Admin2026!` | — | `administrador`, `maestro` |
+
+> **Administradores reales y auto-registro:** además de las cuentas demo, existen 3 administradores institucionales registrados (solo con hash SHA-256; sus contraseñas se entregan por separado y nunca se escriben en el repositorio). Cualquier estudiante con correo `@une.edu.mx` y matrícula de 6 dígitos puede ingresar directamente desde `index.html`.
 
 ### Inventario semilla real — Almacén PIAR (50 artículos)
 Tanto `js/data.js` como `supabase/schema.sql` incluyen el catálogo real completo de **50 artículos del Almacén PIAR**, clasificados en 3 categorías (`herramienta`, `consumible` y `epp`) y 7 subcategorías (`Eléctricas`, `Manuales`, `Aporte`, `Abrasivos`, `EPP`, `Medición` y `PIAR-REDES`):

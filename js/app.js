@@ -242,10 +242,7 @@
 
       loginForm: document.getElementById('login-form'),
       email: document.getElementById('email'),
-      password: document.getElementById('password'),
-      togglePassword: document.getElementById('toggle-password'),
-      eyeShow: document.getElementById('eye-icon-show'),
-      eyeHide: document.getElementById('eye-icon-hide'),
+      matricula: document.getElementById('login-matricula'),
       loginMessage: document.getElementById('login-message'),
       loginSubmit: document.getElementById('login-submit'),
 
@@ -332,6 +329,11 @@
         return;
       }
       button.disabled = Boolean(isLoading);
+      var labelSpan = button.querySelector('.uiv-next-label');
+      if (labelSpan) {
+        labelSpan.textContent = isLoading ? loadingText : defaultText;
+        return;
+      }
       if (isLoading) {
         button.innerHTML = '<span class="spinner" aria-hidden="true"></span><span>' + escapeHtml(loadingText) + '</span>';
       } else {
@@ -433,8 +435,15 @@
       });
     }
 
+    function isDemoMode() {
+      if (window.TallerDataUtils && typeof window.TallerDataUtils.isDemoMode === 'function') {
+        return window.TallerDataUtils.isDemoMode();
+      }
+      return !(window.APP_CONFIG && window.APP_CONFIG.DEMO_MODE === false);
+    }
+
     function applyDemoVisibility() {
-      var isDemo = Boolean(config.DEMO_MODE);
+      var isDemo = isDemoMode();
       if (el.demoBadge) {
         el.demoBadge.hidden = !isDemo;
       }
@@ -482,23 +491,19 @@
     }
 
     /* ----------------------------------------------------------
-       PASO 1: LOGIN INSTITUCIONAL
+       PASO 1: LOGIN INSTITUCIONAL (CORREO @une.edu.mx + MATRÍCULA 6 DÍGITOS)
        ---------------------------------------------------------- */
 
-    function togglePasswordVisibility() {
-      var isHidden = el.password.type === 'password';
-      el.password.type = isHidden ? 'text' : 'password';
-      el.togglePassword.setAttribute('aria-label', isHidden ? 'Ocultar contraseña' : 'Mostrar contraseña');
-      el.togglePassword.setAttribute('aria-pressed', String(isHidden));
-      if (el.eyeShow && el.eyeHide) {
-        el.eyeShow.hidden = isHidden;
-        el.eyeHide.hidden = !isHidden;
+    function sanitizeMatriculaInput(rawValue) {
+      if (typeof auth.normalizarMatricula === 'function') {
+        return auth.normalizarMatricula(rawValue);
       }
+      return String(rawValue || '').replace(/\D/g, '').slice(0, 6);
     }
 
-    async function performLogin(emailRaw, passwordRaw) {
+    async function performLogin(emailRaw, matriculaRaw) {
       var email = String(emailRaw || '').trim().toLowerCase();
-      var password = String(passwordRaw || '');
+      var matricula = String(matriculaRaw || '').trim();
 
       hideGlobalAlert();
       setMessage(el.loginMessage, '', false);
@@ -513,9 +518,15 @@
         return;
       }
 
-      if (!password) {
-        setMessage(el.loginMessage, 'Ingresa tu contraseña para continuar.', true);
-        el.password.focus();
+      var matriculaValid = typeof auth.validarMatricula === 'function'
+        ? auth.validarMatricula(matricula)
+        : /^\d{6}$/.test(matricula);
+
+      if (!matriculaValid) {
+        setMessage(el.loginMessage, 'Ingresa tu matrícula de exactamente 6 dígitos numéricos (ej. 188768).', true);
+        if (el.matricula) {
+          el.matricula.focus();
+        }
         return;
       }
 
@@ -523,12 +534,12 @@
 
       try {
         var res = await withLoader(function () {
-          return api.login(email, password);
+          return api.loginAlumno(email, matricula);
         }, 'Iniciando sesión...');
         if (!res || !res.ok || !res.usuario) {
           setMessage(
             el.loginMessage,
-            (res && res.mensaje) || 'Correo o contraseña incorrectos, o cuenta inactiva.',
+            (res && res.mensaje) || 'No se pudo validar tu correo o matrícula.',
             true
           );
           return;
@@ -536,7 +547,9 @@
 
         auth.guardarSesion({ usuario: res.usuario, roles: res.roles || [] });
         state.session = auth.getSesion() || { usuario: res.usuario, roles: res.roles || [] };
-        el.password.value = '';
+        if (el.matricula) {
+          el.matricula.value = '';
+        }
         updateHeaderSession();
         ensureInactivityMonitor();
         resetDraftState();
@@ -546,7 +559,9 @@
         state.date = getInitialBusinessDateISO();
         el.requestDate.value = state.date;
 
-        if (isStaffSession()) {
+        if (res.creado) {
+          showToast('¡Bienvenido(a), ' + (res.usuario.nombre || res.usuario.correo) + '! Tu registro de alumno se creó automáticamente.', 'success');
+        } else if (isStaffSession()) {
           showToast('Sesión iniciada como personal autorizado. Puedes ir al Panel Admin / Maestro o revisar la vista de alumno.', 'info');
         } else {
           showToast('Bienvenido(a), ' + (res.usuario.nombre || res.usuario.correo) + '.', 'success');
@@ -1267,22 +1282,38 @@
       el.globalAlertClose.addEventListener('click', hideGlobalAlert);
     }
 
-    if (el.togglePassword) {
-      el.togglePassword.addEventListener('click', togglePasswordVisibility);
+    if (el.matricula) {
+      el.matricula.addEventListener('input', function () {
+        var limpio = sanitizeMatriculaInput(el.matricula.value);
+        if (el.matricula.value !== limpio) {
+          el.matricula.value = limpio;
+        }
+      });
+      el.matricula.addEventListener('paste', function (event) {
+        var pasted = (event.clipboardData || window.clipboardData)
+          ? (event.clipboardData || window.clipboardData).getData('text')
+          : '';
+        if (pasted) {
+          event.preventDefault();
+          el.matricula.value = sanitizeMatriculaInput(pasted);
+        }
+      });
     }
 
     el.loginForm.addEventListener('submit', function (event) {
       event.preventDefault();
-      performLogin(el.email.value, el.password.value);
+      performLogin(el.email.value, el.matricula ? el.matricula.value : '');
     });
 
     document.querySelectorAll('[data-demo-email]').forEach(function (btn) {
       btn.addEventListener('click', function () {
         var demoEmail = btn.getAttribute('data-demo-email');
-        var demoPass = btn.getAttribute('data-demo-pass');
+        var demoMatricula = btn.getAttribute('data-demo-matricula');
         el.email.value = demoEmail;
-        el.password.value = demoPass;
-        performLogin(demoEmail, demoPass);
+        if (el.matricula) {
+          el.matricula.value = demoMatricula || '';
+        }
+        performLogin(demoEmail, demoMatricula || '');
       });
     });
 

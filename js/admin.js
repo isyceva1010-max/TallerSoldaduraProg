@@ -112,7 +112,20 @@
   }
 
   function isDemoMode() {
-    return Boolean(window.APP_CONFIG && window.APP_CONFIG.DEMO_MODE === true);
+    if (window.TallerDataUtils && typeof window.TallerDataUtils.isDemoMode === 'function') {
+      return window.TallerDataUtils.isDemoMode();
+    }
+    return !(window.APP_CONFIG && window.APP_CONFIG.DEMO_MODE === false);
+  }
+
+  function setButtonLabel(btn, text) {
+    if (!btn) return;
+    var labelSpan = btn.querySelector('.uiv-next-label');
+    if (labelSpan) {
+      labelSpan.textContent = text;
+    } else {
+      btn.textContent = text;
+    }
   }
 
   function getRoleLabel(roles) {
@@ -461,7 +474,7 @@
     }
 
     submitBtn.disabled = true;
-    submitBtn.textContent = 'Verificando acceso...';
+    setButtonLabel(submitBtn, 'Verificando acceso...');
 
     try {
       await withLoader(async function () {
@@ -494,7 +507,7 @@
       showInlineAlert(errorEl, 'Ocurrió un error al iniciar sesión: ' + (err && err.message ? err.message : 'Intenta de nuevo.'), 'error');
     } finally {
       submitBtn.disabled = false;
-      submitBtn.textContent = 'Ingresar al panel';
+      setButtonLabel(submitBtn, 'Ingresar al panel');
     }
   }
 
@@ -1036,7 +1049,7 @@
 
     var btn = $('btn-add-schedule');
     btn.disabled = true;
-    btn.textContent = 'Guardando...';
+    setButtonLabel(btn, 'Guardando...');
 
     try {
       await withLoader(async function () {
@@ -1057,7 +1070,7 @@
       showInlineAlert(msgEl, 'Error al guardar franja: ' + (err && err.message ? err.message : 'intenta de nuevo'), 'error');
     } finally {
       btn.disabled = false;
-      btn.textContent = '+ Agregar franja';
+      setButtonLabel(btn, '+ Agregar franja');
     }
   }
 
@@ -1438,7 +1451,7 @@
 
     var saveBtn = $('item-modal-save');
     saveBtn.disabled = true;
-    saveBtn.textContent = 'Guardando...';
+    setButtonLabel(saveBtn, 'Guardando...');
 
     var payload = {
       nombre: nombre,
@@ -1469,7 +1482,7 @@
       showInlineAlert(errorEl, 'Error al guardar ítem: ' + (err && err.message ? err.message : ''), 'error');
     } finally {
       saveBtn.disabled = false;
-      saveBtn.textContent = 'Guardar ítem';
+      setButtonLabel(saveBtn, 'Guardar ítem');
     }
   }
 
