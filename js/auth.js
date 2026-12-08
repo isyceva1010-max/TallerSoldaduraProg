@@ -101,6 +101,40 @@
   }
 
   /**
+   * Limpia espacios sobrantes al inicio/fin y colapsa múltiples espacios internos.
+   * @param {string|number} valor
+   * @returns {string}
+   */
+  function normalizarNombre(valor) {
+    return String(valor === undefined || valor === null ? '' : valor)
+      .trim()
+      .replace(/\s+/g, ' ');
+  }
+
+  /**
+   * Valida que el nombre completo tenga entre 5 y 100 caracteres, al menos 2 palabras
+   * y solo permita letras (con acentos y ñ/Ñ), espacios, guiones y puntos.
+   * @param {string} nombre
+   * @returns {boolean}
+   */
+  function validarNombre(nombre) {
+    if (typeof nombre !== 'string') {
+      return false;
+    }
+    var limpio = normalizarNombre(nombre);
+    if (limpio.length < 5 || limpio.length > 100) {
+      return false;
+    }
+    if (!/^[A-Za-zÀ-ÖØ-öø-ÿ.\- ]+$/.test(limpio)) {
+      return false;
+    }
+    var palabras = limpio.split(' ').filter(function (p) {
+      return /[A-Za-zÀ-ÖØ-öø-ÿ]/.test(p);
+    });
+    return palabras.length >= 2;
+  }
+
+  /**
    * Guarda la sesión en localStorage con marca de tiempo de última actividad.
    * @param {{ usuario: Object, roles: string[] }} datos
    * @returns {{ usuario: Object, roles: string[], lastActivity: number }}
@@ -314,6 +348,8 @@
     validarCorreoInstitucional: validarCorreoInstitucional,
     normalizarMatricula: normalizarMatricula,
     validarMatricula: validarMatricula,
+    normalizarNombre: normalizarNombre,
+    validarNombre: validarNombre,
     guardarSesion: guardarSesion,
     getSesion: getSesion,
     cerrarSesion: cerrarSesion,

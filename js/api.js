@@ -948,13 +948,45 @@
     }).join(' ');
   }
 
+  function normalizarNombre(valor) {
+    if (window.TallerAuth && typeof window.TallerAuth.normalizarNombre === 'function') {
+      return window.TallerAuth.normalizarNombre(valor);
+    }
+    return String(valor === undefined || valor === null ? '' : valor)
+      .trim()
+      .replace(/\s+/g, ' ');
+  }
+
+  function validarNombre(nombre) {
+    if (window.TallerAuth && typeof window.TallerAuth.validarNombre === 'function') {
+      return window.TallerAuth.validarNombre(nombre);
+    }
+    if (typeof nombre !== 'string') {
+      return false;
+    }
+    var limpio = normalizarNombre(nombre);
+    if (limpio.length < 5 || limpio.length > 100) {
+      return false;
+    }
+    if (!/^[A-Za-zÀ-ÖØ-öø-ÿ.\- ]+$/.test(limpio)) {
+      return false;
+    }
+    var palabras = limpio.split(' ').filter(function (p) {
+      return /[A-Za-zÀ-ÖØ-öø-ÿ]/.test(p);
+    });
+    return palabras.length >= 2;
+  }
+
   /**
    * Acceso de alumnos sin contraseña: correo institucional @une.edu.mx + matrícula de 6 dígitos.
+   * Si se proporciona `nombre`, valida que sea nombre completo y lo guarda/actualiza.
    * Si el correo no existe y la matrícula está libre, crea automáticamente el registro de alumno.
    */
-  async function loginAlumno(correo, matricula) {
+  async function loginAlumno(correo, matricula, nombre) {
     var correoLimpio = String(correo || '').trim().toLowerCase();
     var matriculaLimpia = String(matricula || '').trim();
+    var nombreProvisto = nombre !== undefined;
+    var nombreLimpio = nombreProvisto ? normalizarNombre(nombre) : null;
 
     if (!validarCorreoInstitucional(correoLimpio)) {
       return {
@@ -973,6 +1005,16 @@
         roles: [],
         creado: false,
         mensaje: 'Ingresa una clave válida de exactamente 6 dígitos numéricos.'
+      };
+    }
+
+    if (nombreProvisto && !validarNombre(nombreLimpio)) {
+      return {
+        ok: false,
+        usuario: null,
+        roles: [],
+        creado: false,
+        mensaje: 'Ingresa tu nombre completo (nombre y apellido).'
       };
     }
 
@@ -1021,6 +1063,11 @@
           };
         }
 
+        if (nombreLimpio && usuario.nombre !== nombreLimpio) {
+          usuario.nombre = nombreLimpio;
+          saveDemoDB(db);
+        }
+
         return {
           ok: true,
           usuario: sanitizarUsuario(usuario),
@@ -1046,7 +1093,7 @@
       var nuevoId = nextId(db.usuarios, 'id_usuario');
       var nuevoUsuario = {
         id_usuario: nuevoId,
-        nombre: derivarNombreDesdeCorreo(correoLimpio),
+        nombre: nombreLimpio || derivarNombreDesdeCorreo(correoLimpio),
         correo: correoLimpio,
         contrasena_hash: null,
         matricula: matriculaLimpia,
@@ -1140,6 +1187,23 @@
           };
         }
 
+        if (nombreLimpio && filaUsuario.nombre !== nombreLimpio) {
+          var updateNombreRes = await sb
+            .from('usuarios')
+            .update({ nombre: nombreLimpio })
+            .eq('id_usuario', filaUsuario.id_usuario)
+            .select('id_usuario, nombre, correo, matricula, activo, creado_en')
+            .single();
+          if (updateNombreRes.error) {
+            throw updateNombreRes.error;
+          }
+          if (updateNombreRes.data) {
+            filaUsuario = updateNombreRes.data;
+          } else {
+            filaUsuario.nombre = nombreLimpio;
+          }
+        }
+
         return {
           ok: true,
           usuario: sanitizarUsuario(filaUsuario),
@@ -1167,7 +1231,7 @@
         };
       }
 
-      var nombreNuevo = derivarNombreDesdeCorreo(correoLimpio);
+      var nombreNuevo = nombreLimpio || derivarNombreDesdeCorreo(correoLimpio);
       var insertRes = await sb
         .from('usuarios')
         .insert({

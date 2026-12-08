@@ -248,6 +248,7 @@
       progressSteps: document.querySelectorAll('[data-progress-step]'),
 
       loginForm: document.getElementById('login-form'),
+      nombre: document.getElementById('login-nombre'),
       email: document.getElementById('email'),
       matricula: document.getElementById('login-matricula'),
       loginMessage: document.getElementById('login-message'),
@@ -503,6 +504,15 @@
       state.session = null;
       closeMyRequestsModal();
       resetDraftState();
+      if (el.nombre) {
+        el.nombre.value = '';
+      }
+      if (el.email) {
+        el.email.value = '';
+      }
+      if (el.matricula) {
+        el.matricula.value = '';
+      }
       resetReglamentoAcceptance();
       updateHeaderSession();
       showStep(1);
@@ -603,15 +613,50 @@
       return String(rawValue || '').replace(/\D/g, '').slice(0, 6);
     }
 
-    async function performLogin(emailRaw, matriculaRaw) {
+    function normalizeFullName(rawValue) {
+      if (typeof auth.normalizarNombre === 'function') {
+        return auth.normalizarNombre(rawValue);
+      }
+      return String(rawValue === undefined || rawValue === null ? '' : rawValue)
+        .trim()
+        .replace(/\s+/g, ' ');
+    }
+
+    function isValidFullName(nombre) {
+      if (typeof auth.validarNombre === 'function') {
+        return auth.validarNombre(nombre);
+      }
+      var limpio = normalizeFullName(nombre);
+      if (limpio.length < 5 || limpio.length > 100) {
+        return false;
+      }
+      if (!/^[A-Za-zÀ-ÖØ-öø-ÿ.\- ]+$/.test(limpio)) {
+        return false;
+      }
+      var palabras = limpio.split(' ').filter(function (p) {
+        return /[A-Za-zÀ-ÖØ-öø-ÿ]/.test(p);
+      });
+      return palabras.length >= 2;
+    }
+
+    async function performLogin(emailRaw, matriculaRaw, nombreRaw) {
       if (state.loggingIn || !validateReglamentoAcceptance()) {
         return;
       }
+      var nombre = normalizeFullName(nombreRaw);
       var email = String(emailRaw || '').trim().toLowerCase();
       var matricula = String(matriculaRaw || '').trim();
 
       hideGlobalAlert();
       setMessage(el.loginMessage, '', false);
+
+      if (!isValidFullName(nombre)) {
+        setMessage(el.loginMessage, 'Ingresa tu nombre completo (nombre y apellido).', true);
+        if (el.nombre) {
+          el.nombre.focus();
+        }
+        return;
+      }
 
       var domainValid = typeof auth.validarCorreoInstitucional === 'function'
         ? auth.validarCorreoInstitucional(email)
@@ -640,7 +685,7 @@
 
       try {
         var res = await withLoader(function () {
-          return api.loginAlumno(email, matricula);
+          return api.loginAlumno(email, matricula, nombre);
         }, 'Iniciando sesión...');
         if (!res || !res.ok || !res.usuario) {
           setMessage(
@@ -658,6 +703,9 @@
 
         auth.guardarSesion({ usuario: res.usuario, roles: res.roles || [] });
         state.session = auth.getSesion() || { usuario: res.usuario, roles: res.roles || [] };
+        if (el.nombre) {
+          el.nombre.value = '';
+        }
         if (el.matricula) {
           el.matricula.value = '';
         }
@@ -1462,7 +1510,7 @@
       });
     }
 
-    [el.email, el.matricula].forEach(function (input) {
+    [el.nombre, el.email, el.matricula].forEach(function (input) {
       if (!input) {
         return;
       }
@@ -1479,18 +1527,26 @@
       if (!validateReglamentoAcceptance()) {
         return;
       }
-      performLogin(el.email.value, el.matricula ? el.matricula.value : '');
+      performLogin(
+        el.email.value,
+        el.matricula ? el.matricula.value : '',
+        el.nombre ? el.nombre.value : ''
+      );
     });
 
     document.querySelectorAll('[data-demo-email]').forEach(function (btn) {
       btn.addEventListener('click', function () {
+        var demoNombre = btn.getAttribute('data-demo-nombre') || '';
         var demoEmail = btn.getAttribute('data-demo-email');
         var demoMatricula = btn.getAttribute('data-demo-matricula');
+        if (el.nombre) {
+          el.nombre.value = demoNombre;
+        }
         el.email.value = demoEmail;
         if (el.matricula) {
           el.matricula.value = demoMatricula || '';
         }
-        performLogin(demoEmail, demoMatricula || '');
+        performLogin(demoEmail, demoMatricula || '', demoNombre);
       });
     });
 

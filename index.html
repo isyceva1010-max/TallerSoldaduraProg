@@ -123,11 +123,24 @@
         <div class="step-heading">
           <p class="step-kicker">Paso 1 de 4</p>
           <h2 id="login-title">Acceso institucional UNE</h2>
-          <p>Ingresa con tu correo institucional <strong>@une.edu.mx</strong> y tu clave de 6 dígitos.</p>
+          <p>Ingresa tu nombre completo, tu correo institucional <strong>@une.edu.mx</strong> y tu clave de 6 dígitos.</p>
         </div>
 
         <form id="login-form" novalidate>
           <div class="form-grid">
+            <div class="form-group form-group--full">
+              <label for="login-nombre">Nombre completo</label>
+              <input
+                id="login-nombre"
+                name="nombre"
+                type="text"
+                autocomplete="name"
+                maxlength="100"
+                placeholder="Ej. Victor Isaac Yáñez Cervantes"
+                required
+              >
+            </div>
+
             <div class="form-group">
               <label for="email">Correo institucional</label>
               <input id="email" name="email" type="email" autocomplete="email" placeholder="nombre@une.edu.mx" required>
@@ -192,11 +205,11 @@
             <span class="badge badge-demo">Modo prueba</span>
           </div>
           <div class="demo-accounts-grid">
-            <button class="demo-account-btn" type="button" data-demo-email="juan.perez@une.edu.mx" data-demo-matricula="188001">
+            <button class="demo-account-btn" type="button" data-demo-email="juan.perez@une.edu.mx" data-demo-matricula="188001" data-demo-nombre="Juan Pérez">
               <strong>Alumno · Juan Pérez</strong>
               <small>juan.perez@une.edu.mx · Clave 188001</small>
             </button>
-            <button class="demo-account-btn" type="button" data-demo-email="maria.garcia@une.edu.mx" data-demo-matricula="188002">
+            <button class="demo-account-btn" type="button" data-demo-email="maria.garcia@une.edu.mx" data-demo-matricula="188002" data-demo-nombre="María García">
               <strong>Alumna · María García</strong>
               <small>maria.garcia@une.edu.mx · Clave 188002</small>
             </button>
