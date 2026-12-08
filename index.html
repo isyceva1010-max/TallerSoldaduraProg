@@ -150,6 +150,26 @@
           </div>
 
           <p class="field-help">Solo se permiten cuentas con dominio <strong>@une.edu.mx</strong> y clave numérica de 6 dígitos. Si eres maestro o administrador, ingresa desde el <a href="admin.html">Panel Administrativo</a>.</p>
+          <!--
+          From Uiverse.io by ahmed_8975 - https://uiverse.io/ahmed_8975/tiny-moose-42
+          MIT License, Copyright (c) ahmed_8975 (Ahmed Nadhim)
+          -->
+          <label id="reglamento-acceptance-label" class="gl-checkbox">
+            <input
+              id="reglamento-acceptance"
+              class="gl-checkbox__input"
+              name="reglamento-acceptance"
+              type="checkbox"
+              required
+              aria-describedby="login-message"
+            >
+            <span class="gl-checkbox__box">
+              <svg class="gl-checkbox__check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true">
+                <polyline points="20 6 9 17 4 12"></polyline>
+              </svg>
+            </span>
+            <span class="gl-checkbox__label">Acepto los términos del <!-- TODO: convertir en enlace al Reglamento del Laboratorio de Ingenierías cuando esté disponible --><span>Reglamento del Laboratorio de Ingenierías</span>.</span>
+          </label>
           <p id="login-message" class="form-message" role="alert"></p>
 
           <div class="form-actions">
@@ -157,7 +177,7 @@
               From Uiverse.io by satyamchaudharydev - https://uiverse.io/satyamchaudharydev/rude-wolverine-24
               MIT License, Copyright (c) satyamchaudharydev (satyam)
             -->
-            <button id="login-submit" class="uiv-next-btn" type="submit">
+            <button id="login-submit" class="uiv-next-btn" type="submit" disabled>
               <span class="uiv-next-label">Iniciar sesión y continuar</span>
               <svg class="uiv-next-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
                 <path fill-rule="evenodd" d="M12 2.25c-5.385 0-9.75 4.365-9.75 9.75s4.365 9.75 9.75 9.75 9.75-4.365 9.75-9.75S17.385 2.25 12 2.25zm4.28 10.28a.75.75 0 000-1.06l-3-3a.75.75 0 10-1.06 1.06l1.72 1.72H8.25a.75.75 0 000 1.5h5.69l-1.72 1.72a.75.75 0 101.06 1.06l3-3z" clip-rule="evenodd"></path>
@@ -257,7 +277,17 @@
             <button class="filter-pill is-active" type="button" data-category="todos">Todos</button>
             <button class="filter-pill" type="button" data-category="herramienta">Herramientas</button>
             <button class="filter-pill" type="button" data-category="consumible">Consumibles</button>
-            <button class="filter-pill" type="button" data-category="epp">EPP</button>
+            <div class="epp-filter-capsule">
+              <button class="filter-pill" type="button" data-category="epp">EPP</button>
+              <button id="epp-info-btn" class="epp-info-btn" type="button" aria-label="¿Qué significa EPP?" aria-expanded="false" aria-controls="epp-info-popover">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <circle cx="12" cy="12" r="9"></circle>
+                  <path d="M12 10v5"></path>
+                  <path d="M12 7h.01"></path>
+                </svg>
+              </button>
+              <div id="epp-info-popover" class="epp-info-popover" role="tooltip" hidden><strong>Equipo de Protección Personal</strong></div>
+            </div>
           </div>
         </div>
 

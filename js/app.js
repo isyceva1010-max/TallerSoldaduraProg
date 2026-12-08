@@ -18,6 +18,7 @@
     rechazada: 'Rechazada',
     cancelada: 'Cancelada'
   };
+  var REGLAMENTO_ACCEPTANCE_MESSAGE = 'Debes aceptar los términos del Reglamento del Laboratorio de Ingenierías para continuar.';
 
   function pad2(n) {
     return String(n).padStart(2, '0');
@@ -148,6 +149,10 @@
     return { label: 'Herramienta', badgeClass: 'badge-herramienta' };
   }
 
+  function normalizeBadgeText(value) {
+    return String(value || '').trim().toLowerCase();
+  }
+
   function parseObservation(raw) {
     var full = String(raw || '').trim();
     if (!full) {
@@ -220,7 +225,8 @@
       materialsExpanded: false,
       quantities: {}, // { [id_item]: number }
       confirmed: false,
-      submitting: false
+      submitting: false,
+      loggingIn: false
     };
 
     var el = {
@@ -246,6 +252,8 @@
       matricula: document.getElementById('login-matricula'),
       loginMessage: document.getElementById('login-message'),
       loginSubmit: document.getElementById('login-submit'),
+      reglamentoAcceptance: document.getElementById('reglamento-acceptance'),
+      reglamentoAcceptanceLabel: document.getElementById('reglamento-acceptance-label'),
 
       requestDate: document.getElementById('request-date'),
       scheduleDayLabel: document.getElementById('schedule-day-label'),
@@ -257,6 +265,9 @@
 
       materialSearch: document.getElementById('material-search'),
       categoryPills: document.querySelectorAll('[data-category]'),
+      eppFilterCapsule: document.querySelector('.epp-filter-capsule'),
+      eppInfoButton: document.getElementById('epp-info-btn'),
+      eppInfoPopover: document.getElementById('epp-info-popover'),
       materialsCount: document.getElementById('materials-count'),
       btnClearMaterials: document.getElementById('btn-clear-materials'),
       materialsList: document.getElementById('materials-list'),
@@ -345,6 +356,88 @@
       }
     }
 
+    function hasAcceptedReglamento() {
+      return Boolean(el.reglamentoAcceptance && el.reglamentoAcceptance.checked);
+    }
+
+    function syncLoginSubmitState() {
+      if (el.loginSubmit) {
+        el.loginSubmit.disabled = state.loggingIn || !hasAcceptedReglamento();
+      }
+    }
+
+    function validateReglamentoAcceptance() {
+      if (hasAcceptedReglamento()) {
+        if (el.reglamentoAcceptanceLabel) {
+          el.reglamentoAcceptanceLabel.classList.remove('is-invalid');
+        }
+        if (el.reglamentoAcceptance) {
+          el.reglamentoAcceptance.removeAttribute('aria-invalid');
+        }
+        return true;
+      }
+
+      setMessage(el.loginMessage, REGLAMENTO_ACCEPTANCE_MESSAGE, true);
+      if (el.reglamentoAcceptanceLabel) {
+        el.reglamentoAcceptanceLabel.classList.add('is-invalid');
+      }
+      if (el.reglamentoAcceptance) {
+        el.reglamentoAcceptance.setAttribute('aria-invalid', 'true');
+        el.reglamentoAcceptance.focus();
+      }
+      syncLoginSubmitState();
+      return false;
+    }
+
+    function resetReglamentoAcceptance() {
+      if (el.reglamentoAcceptance) {
+        el.reglamentoAcceptance.checked = false;
+        el.reglamentoAcceptance.removeAttribute('aria-invalid');
+      }
+      if (el.reglamentoAcceptanceLabel) {
+        el.reglamentoAcceptanceLabel.classList.remove('is-invalid');
+      }
+      syncLoginSubmitState();
+    }
+
+    function setEppInfoPopover(isOpen) {
+      if (!el.eppInfoButton || !el.eppInfoPopover) {
+        return;
+      }
+      el.eppInfoPopover.hidden = !isOpen;
+      el.eppInfoButton.setAttribute('aria-expanded', String(isOpen));
+      if (!isOpen) {
+        el.eppInfoPopover.style.transform = '';
+        return;
+      }
+      if (typeof window.requestAnimationFrame === 'function') {
+        window.requestAnimationFrame(positionEppInfoPopover);
+      } else {
+        positionEppInfoPopover();
+      }
+    }
+
+    function positionEppInfoPopover() {
+      if (!el.eppInfoPopover || el.eppInfoPopover.hidden) {
+        return;
+      }
+      el.eppInfoPopover.style.transform = '';
+      var rect = el.eppInfoPopover.getBoundingClientRect();
+      var viewportWidth = window.innerWidth || document.documentElement.clientWidth;
+      var viewportPadding = 12;
+      var shift = 0;
+
+      if (rect.left < viewportPadding) {
+        shift = viewportPadding - rect.left;
+      } else if (rect.right > viewportWidth - viewportPadding) {
+        shift = viewportWidth - viewportPadding - rect.right;
+      }
+
+      if (shift) {
+        el.eppInfoPopover.style.transform = 'translateX(' + shift + 'px)';
+      }
+    }
+
     async function withLoader(asyncFn, message) {
       if (window.TallerLoader && typeof window.TallerLoader.wrap === 'function') {
         return window.TallerLoader.wrap(asyncFn, { message: message || 'Cargando...' });
@@ -410,6 +503,7 @@
       state.session = null;
       closeMyRequestsModal();
       resetDraftState();
+      resetReglamentoAcceptance();
       updateHeaderSession();
       showStep(1);
 
@@ -465,6 +559,9 @@
       if (step > 1 && !state.session) {
         step = 1;
       }
+      if (step !== 3) {
+        setEppInfoPopover(false);
+      }
       state.currentStep = step;
 
       el.panels.forEach(function (panel) {
@@ -507,6 +604,9 @@
     }
 
     async function performLogin(emailRaw, matriculaRaw) {
+      if (state.loggingIn || !validateReglamentoAcceptance()) {
+        return;
+      }
       var email = String(emailRaw || '').trim().toLowerCase();
       var matricula = String(matriculaRaw || '').trim();
 
@@ -535,6 +635,7 @@
         return;
       }
 
+      state.loggingIn = true;
       setButtonLoading(el.loginSubmit, true, 'Verificando acceso...', 'Iniciar sesión y continuar');
 
       try {
@@ -547,6 +648,11 @@
             (res && res.mensaje) || 'No se pudo validar tu correo o clave.',
             true
           );
+          return;
+        }
+
+        if (!hasAcceptedReglamento()) {
+          validateReglamentoAcceptance();
           return;
         }
 
@@ -576,7 +682,9 @@
       } catch (err) {
         setMessage(el.loginMessage, 'Ocurrió un error al iniciar sesión: ' + (err.message || err), true);
       } finally {
+        state.loggingIn = false;
         setButtonLoading(el.loginSubmit, false, '', 'Iniciar sesión y continuar');
+        syncLoginSubmitState();
       }
     }
 
@@ -889,6 +997,7 @@
         var typeMeta = getTypeMeta(item.tipo);
         var obsInfo = parseObservation(item.observaciones);
         var unit = item.unidad || 'pza';
+        var subcategory = String(item.subcategoria || '').trim();
 
         var card = document.createElement('article');
         card.className = 'material-card';
@@ -910,10 +1019,10 @@
         typeBadge.textContent = typeMeta.label;
         meta.appendChild(typeBadge);
 
-        if (item.subcategoria) {
+        if (subcategory && normalizeBadgeText(typeMeta.label) !== normalizeBadgeText(subcategory)) {
           var subBadge = document.createElement('span');
           subBadge.className = 'badge badge-subcat';
-          subBadge.textContent = item.subcategoria;
+          subBadge.textContent = subcategory;
           meta.appendChild(subBadge);
         }
 
@@ -1338,8 +1447,38 @@
       });
     }
 
+    if (el.reglamentoAcceptance) {
+      el.reglamentoAcceptance.addEventListener('change', function () {
+        if (hasAcceptedReglamento()) {
+          if (el.reglamentoAcceptanceLabel) {
+            el.reglamentoAcceptanceLabel.classList.remove('is-invalid');
+          }
+          el.reglamentoAcceptance.removeAttribute('aria-invalid');
+          if (el.loginMessage.textContent === REGLAMENTO_ACCEPTANCE_MESSAGE) {
+            setMessage(el.loginMessage, '', false);
+          }
+        }
+        syncLoginSubmitState();
+      });
+    }
+
+    [el.email, el.matricula].forEach(function (input) {
+      if (!input) {
+        return;
+      }
+      input.addEventListener('keydown', function (event) {
+        if (event.key === 'Enter' && !hasAcceptedReglamento()) {
+          event.preventDefault();
+          validateReglamentoAcceptance();
+        }
+      });
+    });
+
     el.loginForm.addEventListener('submit', function (event) {
       event.preventDefault();
+      if (!validateReglamentoAcceptance()) {
+        return;
+      }
       performLogin(el.email.value, el.matricula ? el.matricula.value : '');
     });
 
@@ -1354,6 +1493,23 @@
         performLogin(demoEmail, demoMatricula || '');
       });
     });
+
+    if (el.eppInfoButton && el.eppInfoPopover && el.eppFilterCapsule) {
+      el.eppInfoButton.addEventListener('click', function (event) {
+        event.stopPropagation();
+        setEppInfoPopover(el.eppInfoPopover.hidden);
+      });
+
+      document.addEventListener('click', function (event) {
+        if (!el.eppFilterCapsule.contains(event.target)) {
+          setEppInfoPopover(false);
+        }
+      });
+
+      window.addEventListener('resize', function () {
+        positionEppInfoPopover();
+      });
+    }
 
     el.btnLogout.addEventListener('click', function () {
       withLoader(async function () {
@@ -1375,8 +1531,11 @@
     });
 
     document.addEventListener('keydown', function (event) {
-      if (event.key === 'Escape' && el.myRequestsModal.classList.contains('is-open')) {
-        closeMyRequestsModal();
+      if (event.key === 'Escape') {
+        setEppInfoPopover(false);
+        if (el.myRequestsModal.classList.contains('is-open')) {
+          closeMyRequestsModal();
+        }
       }
     });
 
@@ -1478,6 +1637,7 @@
     applyDemoVisibility();
     el.requestDate.min = getLocalDateISO();
     el.requestDate.value = state.date;
+    syncLoginSubmitState();
 
     var existingSession = auth.getSesion();
     if (existingSession && existingSession.usuario) {

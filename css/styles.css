@@ -1442,6 +1442,154 @@ select option {
   justify-content: space-between;
 }
 
+/*
+From Uiverse.io by ahmed_8975 - https://uiverse.io/ahmed_8975/tiny-moose-42
+MIT License, Copyright (c) ahmed_8975 (Ahmed Nadhim)
+*/
+.gl-checkbox {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.85rem;
+  cursor: pointer;
+  user-select: none;
+  font-family: -apple-system, "Segoe UI", system-ui, sans-serif;
+}
+
+.gl-checkbox__input {
+  position: absolute;
+  opacity: 0;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+
+.gl-checkbox__box {
+  width: 22px;
+  height: 22px;
+  min-width: 22px;
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.05);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  overflow: hidden;
+  transition:
+    background 0.3s ease,
+    border-color 0.3s ease,
+    box-shadow 0.3s ease,
+    transform 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.gl-checkbox__box::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(
+    circle at center,
+    rgba(200, 240, 96, 0.35) 0%,
+    transparent 70%
+  );
+  opacity: 0;
+  transform: scale(0);
+  transition:
+    opacity 0.3s ease,
+    transform 0.4s ease;
+}
+
+.gl-checkbox:hover .gl-checkbox__box {
+  border-color: rgba(200, 240, 96, 0.35);
+  transform: scale(1.06);
+}
+
+.gl-checkbox__input:checked ~ .gl-checkbox__box {
+  background: linear-gradient(135deg, #c8f060, #60f0b8);
+  border-color: transparent;
+  box-shadow:
+    0 0 0 3px rgba(200, 240, 96, 0.15),
+    0 4px 14px rgba(200, 240, 96, 0.3);
+  transform: scale(1.05);
+}
+
+.gl-checkbox__input:checked ~ .gl-checkbox__box::before {
+  opacity: 1;
+  transform: scale(1.5);
+}
+
+.gl-checkbox__check {
+  width: 13px;
+  height: 13px;
+  color: #080a0f;
+  stroke-dasharray: 24;
+  stroke-dashoffset: 24;
+  transition: stroke-dashoffset 0.3s cubic-bezier(0.34, 1.56, 0.64, 1) 0.05s;
+}
+
+.gl-checkbox__input:checked ~ .gl-checkbox__box .gl-checkbox__check {
+  stroke-dashoffset: 0;
+}
+
+.gl-checkbox__label {
+  font-size: 0.9rem;
+  font-weight: 400;
+  color: rgba(255, 255, 255, 0.5);
+  transition: color 0.25s ease;
+}
+
+.gl-checkbox:hover .gl-checkbox__label {
+  color: rgba(255, 255, 255, 0.8);
+}
+
+.gl-checkbox__input:checked ~ .gl-checkbox__label {
+  color: rgba(255, 255, 255, 0.9);
+}
+
+.gl-checkbox {
+  max-width: 100%;
+  margin: 12px 0 4px;
+  font-family: var(--font-text);
+}
+
+.gl-checkbox__label {
+  line-height: 1.45;
+}
+
+.gl-checkbox__input:focus-visible ~ .gl-checkbox__box {
+  outline: 3px solid rgba(158, 27, 64, 0.42);
+  outline-offset: 3px;
+}
+
+.gl-checkbox.is-invalid .gl-checkbox__box {
+  border-color: var(--error);
+  box-shadow: 0 0 0 3px var(--error-fondo);
+}
+
+html[data-theme="light"] .gl-checkbox__box {
+  background: rgba(255, 255, 255, 0.72);
+  border-color: rgba(15, 23, 42, 0.20);
+}
+
+html[data-theme="light"] .gl-checkbox__label {
+  color: rgba(15, 23, 42, 0.64);
+}
+
+html[data-theme="light"] .gl-checkbox:hover .gl-checkbox__label {
+  color: rgba(15, 23, 42, 0.86);
+}
+
+html[data-theme="light"] .gl-checkbox__input:checked ~ .gl-checkbox__label {
+  color: #0F172A;
+}
+
+#login-submit:disabled {
+  opacity: 0.52;
+  filter: saturate(0.55);
+  box-shadow: none;
+}
+
 /* Barra de filtros y búsqueda */
 .toolbar,
 .filter-bar {
@@ -1479,6 +1627,7 @@ select option {
   align-items: center;
   gap: 6px;
   flex-wrap: wrap;
+  overflow: visible;
 }
 
 .filter-pill {
@@ -1504,6 +1653,77 @@ select option {
   border-color: transparent;
   color: #FFFFFF;
   box-shadow: 0 4px 12px rgba(139, 21, 56, 0.28);
+}
+
+.epp-filter-capsule {
+  position: relative;
+  display: inline-flex;
+  align-items: stretch;
+  min-height: 36px;
+  overflow: visible;
+  border: 1px solid var(--glass-border-subtle);
+  border-radius: var(--radius-pill);
+  background: var(--glass-surface-subtle);
+}
+
+.filter-pills .epp-filter-capsule .filter-pill {
+  min-height: 34px;
+  padding-right: 11px;
+  border: 0;
+  border-radius: var(--radius-pill) 0 0 var(--radius-pill);
+  background: transparent;
+  box-shadow: none;
+}
+
+.filter-pills .epp-filter-capsule .filter-pill.is-active,
+.filter-pills .epp-filter-capsule .filter-pill.active {
+  background: var(--guinda);
+  color: #FFFFFF;
+  box-shadow: 0 4px 12px rgba(139, 21, 56, 0.28);
+}
+
+.epp-info-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  min-height: 34px;
+  padding: 0;
+  border: 0;
+  border-left: 1px solid var(--glass-border-subtle);
+  border-radius: 0 var(--radius-pill) var(--radius-pill) 0;
+  background: transparent;
+  color: var(--text-secondary);
+  transition: background var(--transicion), color var(--transicion);
+}
+
+.epp-info-btn:hover {
+  background: var(--glass-hover);
+  color: var(--text-primary);
+}
+
+.epp-info-btn svg {
+  width: 17px;
+  height: 17px;
+}
+
+.epp-info-popover {
+  position: absolute;
+  top: calc(100% + 9px);
+  right: 0;
+  z-index: 20;
+  width: max-content;
+  max-width: min(260px, calc(100vw - 56px));
+  padding: 10px 13px;
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-md);
+  background: var(--glass-card-strong);
+  backdrop-filter: blur(22px) saturate(180%);
+  -webkit-backdrop-filter: blur(22px) saturate(180%);
+  box-shadow: var(--glass-shadow-lg);
+  color: var(--text-primary);
+  font-size: 0.82rem;
+  line-height: 1.35;
 }
 
 /* Switch toggle reutilizable */
@@ -2790,6 +3010,7 @@ html[data-theme="light"] textarea::placeholder {
 }
 
 html[data-theme="light"] .filter-pill,
+html[data-theme="light"] .epp-filter-capsule,
 html[data-theme="light"] .header-user,
 html[data-theme="light"] .header-nav .btn-header,
 html[data-theme="light"] .btn-secondary,
@@ -2800,6 +3021,41 @@ html[data-theme="light"] .btn-ghost {
   border: 1px solid rgba(15, 23, 42, 0.10);
   color: #0F172A;
   box-shadow: 0 2px 8px rgba(15, 23, 42, 0.05);
+}
+
+html[data-theme="light"] .filter-pills .epp-filter-capsule .filter-pill {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  color: #0F172A;
+}
+
+html[data-theme="light"] .filter-pills .epp-filter-capsule .filter-pill:hover {
+  background: rgba(255, 255, 255, 0.94);
+  color: #1B2A59;
+}
+
+html[data-theme="light"] .filter-pills .epp-filter-capsule .filter-pill.is-active,
+html[data-theme="light"] .filter-pills .epp-filter-capsule .filter-pill.active {
+  background: #8B1538;
+  color: #FFFFFF;
+}
+
+html[data-theme="light"] .epp-info-btn {
+  border-left-color: rgba(15, 23, 42, 0.10);
+  color: #334155;
+}
+
+html[data-theme="light"] .epp-info-btn:hover {
+  background: rgba(255, 255, 255, 0.94);
+  color: #1B2A59;
+}
+
+html[data-theme="light"] .epp-info-popover {
+  background: rgba(255, 255, 255, 0.92);
+  border: 1px solid rgba(255, 255, 255, 0.88);
+  color: #0F172A;
+  box-shadow: 0 12px 32px rgba(15, 23, 42, 0.14), 0 0 0 1px rgba(15, 23, 42, 0.06);
 }
 
 html[data-theme="light"] .filter-pill:hover,

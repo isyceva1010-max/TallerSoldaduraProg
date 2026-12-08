@@ -1209,9 +1209,11 @@
           statusBadges.push('<span class="adm-badge adm-badge-ok">Disponible</span>');
         }
 
-        var subcatHTML = item.subcategoria
+        var typeLabel = getTypeLabel(item.tipo);
+        var subcategory = String(item.subcategoria || '').trim();
+        var subcatHTML = subcategory && typeLabel.trim().toLowerCase() !== subcategory.toLowerCase()
           ? '<div class="adm-item-meta-row"><span class="adm-subcat-tag">' +
-            escapeHTML(item.subcategoria) +
+            escapeHTML(subcategory) +
             '</span></div>'
           : '';
         var obsHTML = renderObservacionesHTML(item.observaciones);
@@ -1242,7 +1244,7 @@
           '  <td><span class="' +
           getTypeBadgeClass(item.tipo) +
           '">' +
-          escapeHTML(getTypeLabel(item.tipo)) +
+          escapeHTML(typeLabel) +
           '</span></td>' +
           '  <td>' +
           escapeHTML(item.unidad) +
