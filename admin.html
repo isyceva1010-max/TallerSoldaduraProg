@@ -1874,7 +1874,7 @@
             <div>
               <h2 class="adm-card-title">Almacén PIAR (Herramientas, Consumibles y EPP)</h2>
               <p class="adm-card-subtitle">
-                Administra el catálogo y ajusta existencias en vivo (incluye cantidades decimales). Los ítems con existencia 0 se marcan como agotados en el Paso 3 del alumno.
+                Administra el catálogo y ajusta existencias en vivo (números enteros). Los ítems con existencia 0 se marcan como agotados en el Paso 3 del alumno.
               </p>
             </div>
             <button id="btn-new-item" class="adm-btn adm-btn-primary" type="button">
@@ -2092,14 +2092,14 @@
 
           <div class="adm-field">
             <label for="item-existencia">Existencia</label>
-            <input id="item-existencia" class="adm-input tabular-nums" type="number" min="0" step="0.01" value="0" required>
+            <input id="item-existencia" class="adm-input tabular-nums" type="number" min="0" step="1" value="0" required>
           </div>
         </div>
 
         <div class="adm-form-row-2" style="align-items: center;">
           <div class="adm-field">
             <label for="item-stock-maximo">Stock máximo (opcional)</label>
-            <input id="item-stock-maximo" class="adm-input tabular-nums" type="number" min="0" step="0.01" placeholder="Ej. 10">
+            <input id="item-stock-maximo" class="adm-input tabular-nums" type="number" min="0" step="1" placeholder="Ej. 10">
           </div>
 
           <label class="adm-checkbox-row" style="margin-top: 8px;">
@@ -2109,7 +2109,12 @@
         </div>
 
         <div class="adm-field">
-          <label for="item-observaciones">Observaciones (opcional)</label>
+          <label for="item-descripcion">Descripción corta para el alumno (opcional)</label>
+          <input id="item-descripcion" class="adm-input" type="text" maxlength="200" placeholder="Frase breve que ve el alumno en el catálogo">
+        </div>
+
+        <div class="adm-field">
+          <label for="item-observaciones">Observaciones internas (solo Admin/Maestro, opcional)</label>
           <textarea id="item-observaciones" class="adm-textarea" rows="3" maxlength="300" placeholder="Opcional. Prefijos visuales: [ATENCIÓN], [STOCK BAJO] o [AGOTADO]"></textarea>
         </div>
 

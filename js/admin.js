@@ -162,15 +162,15 @@
     }
   }
 
-  function round2(value) {
+  function toInt(value) {
     var num = Number(value);
-    if (!Number.isFinite(num)) return 0;
-    return Math.round(num * 100) / 100;
+    if (!Number.isFinite(num) || num <= 0) return 0;
+    if (num < 1) return 1;
+    return Math.floor(num);
   }
 
   function formatQty(value) {
-    var r = round2(value);
-    return String(r);
+    return String(toInt(value));
   }
 
   function getTypeLabel(tipo) {
@@ -192,12 +192,12 @@
   }
 
   function isItemLowStock(item) {
-    var ex = round2(item && item.existencia);
+    var ex = toInt(item && item.existencia);
     if (ex <= 0) return false;
     var obs = String((item && item.observaciones) || '').trim();
     if (/^\[STOCK BAJO\]/i.test(obs)) return true;
     var max = item && item.stock_maximo !== null && item.stock_maximo !== undefined && item.stock_maximo !== ''
-      ? round2(item.stock_maximo)
+      ? toInt(item.stock_maximo)
       : null;
     if (max !== null && max > 0) {
       return ex < max * 0.5;
@@ -259,7 +259,7 @@
         tipo: m.tipo || item.tipo || '',
         subcategoria: m.subcategoria || item.subcategoria || '',
         unidad: m.unidad || item.unidad || 'pza',
-        cantidad: round2(m.cantidad || 0)
+        cantidad: toInt(m.cantidad || 0)
       };
     });
   }
@@ -587,7 +587,7 @@
       return i.activo !== false;
     });
     var agotados = activosAlmacen.filter(function (i) {
-      return round2(i.existencia) <= 0;
+      return toInt(i.existencia) <= 0;
     });
     var bajoStock = activosAlmacen.filter(function (i) {
       return isItemLowStock(i);
@@ -685,7 +685,7 @@
               mats
                 .map(function (m) {
                   var currentStock = getStockByItemId(m.id_item);
-                  var shortage = currentStock !== null && round2(currentStock) < round2(m.cantidad);
+                  var shortage = currentStock !== null && toInt(currentStock) < toInt(m.cantidad);
                   return (
                     '<span class="mat-chip' +
                     (shortage ? ' is-shortage' : '') +
@@ -1138,7 +1138,7 @@
     var query = normalizeText(state.invSearch);
 
     var totalAgotados = state.almacen.filter(function (i) {
-      return round2(i.existencia) <= 0;
+      return toInt(i.existencia) <= 0;
     }).length;
     var totalBajoStock = state.almacen.filter(function (i) {
       return i.activo !== false && isItemLowStock(i);
@@ -1152,7 +1152,7 @@
         if (state.invTypeFilter !== 'todos' && item.tipo !== state.invTypeFilter) {
           return false;
         }
-        if (state.invOnlyOut && round2(item.existencia) > 0) {
+        if (state.invOnlyOut && toInt(item.existencia) > 0) {
           return false;
         }
         if (!query) return true;
@@ -1187,10 +1187,10 @@
 
     tbody.innerHTML = filtered
       .map(function (item) {
-        var ex = round2(item.existencia || 0);
+        var ex = toInt(item.existencia || 0);
         var maxStock =
           item.stock_maximo !== null && item.stock_maximo !== undefined && item.stock_maximo !== ''
-            ? round2(item.stock_maximo)
+            ? toInt(item.stock_maximo)
             : null;
         var isOut = ex <= 0;
         var isLow = !isOut && isItemLowStock(item);
@@ -1263,7 +1263,7 @@
           ' aria-label="Disminuir existencia de ' +
           escapeHTML(item.nombre) +
           '">−</button>' +
-          '        <input type="number" min="0" step="0.01" class="stock-num-input" data-stock-input="' +
+          '        <input type="number" min="0" step="1" class="stock-num-input" data-stock-input="' +
           escapeHTML(item.id_item) +
           '" value="' +
           escapeHTML(formatQty(ex)) +
@@ -1312,11 +1312,11 @@
 
   async function handleAdjustStock(idItem, nuevaExistencia, triggerBtn) {
     var raw = Number(nuevaExistencia);
-    if (!Number.isFinite(raw) || raw < 0) {
-      showToast('La existencia debe ser un número mayor o igual a 0.', 'error');
+    if (!Number.isFinite(raw) || raw < 0 || !Number.isInteger(raw)) {
+      showToast('La existencia debe ser un número entero mayor o igual a 0.', 'error');
       return;
     }
-    var parsed = round2(raw);
+    var parsed = raw;
 
     if (triggerBtn) triggerBtn.disabled = true;
     try {
@@ -1349,11 +1349,12 @@
           tipo: item.tipo,
           subcategoria: item.subcategoria || null,
           unidad: item.unidad,
-          existencia: round2(item.existencia),
+          existencia: toInt(item.existencia),
           stock_maximo:
             item.stock_maximo !== null && item.stock_maximo !== undefined && item.stock_maximo !== ''
-              ? round2(item.stock_maximo)
+              ? toInt(item.stock_maximo)
               : null,
+          descripcion: item.descripcion || null,
           observaciones: item.observaciones || null,
           activo: item.activo === false
         });
@@ -1385,6 +1386,9 @@
         item.stock_maximo !== null && item.stock_maximo !== undefined && item.stock_maximo !== ''
           ? formatQty(item.stock_maximo)
           : '';
+      if ($('item-descripcion')) {
+        $('item-descripcion').value = item.descripcion || '';
+      }
       $('item-observaciones').value = item.observaciones || '';
       $('item-activo').checked = item.activo !== false;
     } else {
@@ -1396,6 +1400,9 @@
       $('item-unidad').value = 'pza';
       $('item-existencia').value = '0';
       $('item-stock-maximo').value = '';
+      if ($('item-descripcion')) {
+        $('item-descripcion').value = '';
+      }
       $('item-observaciones').value = '';
       $('item-activo').checked = true;
     }
@@ -1421,6 +1428,7 @@
     var existenciaNum = Number(existenciaRaw);
     var stockMaxRaw = $('item-stock-maximo').value.trim();
     var stockMaxVal = null;
+    var descripcion = $('item-descripcion') ? $('item-descripcion').value.trim() : '';
     var observaciones = $('item-observaciones').value.trim();
     var activo = $('item-activo').checked;
 
@@ -1436,17 +1444,17 @@
       showInlineAlert(errorEl, 'Indica la unidad de medida (ej. pza, kg, par, litro).', 'error');
       return;
     }
-    if (existenciaRaw === '' || !Number.isFinite(existenciaNum) || existenciaNum < 0) {
-      showInlineAlert(errorEl, 'La existencia debe ser un número mayor o igual a 0.', 'error');
+    if (existenciaRaw === '' || !Number.isFinite(existenciaNum) || existenciaNum < 0 || !Number.isInteger(existenciaNum)) {
+      showInlineAlert(errorEl, 'La existencia debe ser un número entero mayor o igual a 0.', 'error');
       return;
     }
     if (stockMaxRaw !== '') {
       var parsedMax = Number(stockMaxRaw);
-      if (!Number.isFinite(parsedMax) || parsedMax < 0) {
-        showInlineAlert(errorEl, 'El stock máximo debe ser un número mayor o igual a 0.', 'error');
+      if (!Number.isFinite(parsedMax) || parsedMax < 0 || !Number.isInteger(parsedMax)) {
+        showInlineAlert(errorEl, 'El stock máximo debe ser un número entero mayor o igual a 0.', 'error');
         return;
       }
-      stockMaxVal = round2(parsedMax);
+      stockMaxVal = parsedMax;
     }
 
     var saveBtn = $('item-modal-save');
@@ -1458,8 +1466,9 @@
       tipo: tipo,
       subcategoria: subcategoria || null,
       unidad: unidad,
-      existencia: round2(existenciaNum),
+      existencia: existenciaNum,
       stock_maximo: stockMaxVal,
+      descripcion: descripcion || null,
       observaciones: observaciones || null,
       activo: activo
     };
@@ -1902,9 +1911,8 @@
         var delta = Number(stepBtn.getAttribute('data-stock-step'));
         var item = findItemById(idItem);
         if (!item) return;
-        var currentEx = round2(item.existencia || 0);
-        var step = currentEx < 1 ? 0.5 : 1;
-        var nextStock = round2(Math.max(0, currentEx + delta * step));
+        var currentEx = toInt(item.existencia || 0);
+        var nextStock = Math.max(0, currentEx + delta);
         handleAdjustStock(idItem, nextStock, stepBtn);
         return;
       }

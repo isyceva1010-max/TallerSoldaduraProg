@@ -118,6 +118,11 @@
     </nav>
 
     <section class="request-card" aria-live="polite">
+      <div id="soft-lock-banner" class="soft-lock-banner" role="status" hidden>
+        <span class="soft-lock-dot" aria-hidden="true"></span>
+        <span id="soft-lock-banner-text"></span>
+      </div>
+
       <!-- PASO 1: ACCESO -->
       <section class="step-panel is-active" data-step="1" aria-labelledby="login-title">
         <div class="step-heading">
@@ -136,7 +141,7 @@
                 type="text"
                 autocomplete="name"
                 maxlength="100"
-                placeholder="Ej. Victor Isaac Yáñez Cervantes"
+                placeholder="Ej. Illari Quispe Ruiz"
                 required
               >
             </div>
@@ -156,7 +161,7 @@
                 pattern="[0-9]{6}"
                 maxlength="6"
                 autocomplete="off"
-                placeholder="Ej. 188768"
+                placeholder="Ej. 100000"
                 required
               >
             </div>
@@ -181,7 +186,7 @@
                 <polyline points="20 6 9 17 4 12"></polyline>
               </svg>
             </span>
-            <span class="gl-checkbox__label">Acepto los términos del <!-- TODO: convertir en enlace al Reglamento del Laboratorio de Ingenierías cuando esté disponible --><span>Reglamento del Laboratorio de Ingenierías</span>.</span>
+            <span class="gl-checkbox__label">Acepto los términos del <button type="button" id="open-reglamento-btn" class="inline-link-btn">Reglamento del Laboratorio de Ingenierías</button>.</span>
           </label>
           <p id="login-message" class="form-message" role="alert"></p>
 
@@ -240,6 +245,7 @@
             <span class="legend-item"><span class="legend-dot legend-dot--selected"></span>Seleccionado</span>
             <span class="legend-item"><span class="legend-dot legend-dot--occupied"></span>Ocupado</span>
             <span class="legend-item"><span class="legend-dot legend-dot--pending"></span>En revisión</span>
+            <span class="legend-item"><span class="legend-dot legend-dot--locked"></span>En proceso</span>
           </div>
         </div>
 
@@ -401,6 +407,55 @@
       <div class="modal-footer">
         <button id="refresh-my-requests" class="btn btn-outline btn-sm" type="button">Actualizar lista</button>
         <button id="close-my-requests-footer" class="btn btn-secondary btn-sm" type="button">Cerrar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: REGLAMENTO GENERAL DE LABORATORIO DE INGENIERÍA 1 -->
+  <div id="reglamento-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="reglamento-modal-title">
+    <div class="modal modal-lg">
+      <div class="modal-header">
+        <div>
+          <h2 id="reglamento-modal-title">REGLAMENTO GENERAL DE LABORATORIO DE INGENIERÍA 1</h2>
+          <p class="reglamento-subtitle">Universidad del Noreste (UNE)</p>
+        </div>
+        <button id="close-reglamento-modal" class="modal-close" type="button" aria-label="Cerrar reglamento">✕</button>
+      </div>
+      <div class="modal-body reglamento-body">
+        <section class="reglamento-section">
+          <h3>Es responsabilidad del alumno:</h3>
+          <ol class="reglamento-list">
+            <li>Ingresar al laboratorio únicamente durante el horario de clase. De requerir entrar en otro horario, un profesor deberá gestionar el acceso y justificar la actividad a realizar.</li>
+            <li>Portar el equipo de seguridad básico durante las prácticas de riesgo.</li>
+            <li>Utilizar dispositivos con los que no tenga experiencia, únicamente bajo la supervisión de un profesor.</li>
+            <li>Colocar objetos personales (bolsas, mochilas, libros, etc.) en los espacios destinados para tal fin.</li>
+            <li>Mantener una conducta respetuosa y evitar el uso de palabras altisonantes.</li>
+            <li>No introducir ni consumir alimentos o bebidas dentro del laboratorio.</li>
+            <li>No jugar, correr, hacer bromas o cualquier actividad que ponga en riesgo la seguridad.</li>
+            <li>Conocer la ubicación de controladores de energía eléctrica, rutas de evacuación y extintores para seguir los protocolos de emergencia.</li>
+            <li>Solicitar materiales y equipos a través del formato de solicitud. Se prohíbe la entrada al almacén.</li>
+            <li>Reportar a su profesor o responsable del laboratorio cualquier desperfecto en el equipo o instrumento.</li>
+            <li>Mantener el orden y hacer buen uso de los equipos y materiales.</li>
+            <li>En caso de pérdida o daño de algún equipo debido al mal uso, el alumno se hará responsable del reemplazo o reparación.</li>
+            <li>Utilizar las herramientas y equipos exclusivamente para los fines para los que fueron diseñadas.</li>
+            <li>No utilizar dispositivos electrónicos sin autorización.</li>
+            <li>Al término de una actividad, el alumno deberá entregar el material e instrumentación utilizados durante la práctica.</li>
+            <li>Cualquier persona sorprendida mutilando o haciendo mal uso del equipo e instalaciones, será reportado y sancionado.</li>
+            <li>Usar el PIAR exclusivamente para el desarrollo de proyectos; manteniendo este espacio limpio y en orden.</li>
+          </ol>
+        </section>
+        <section class="reglamento-section">
+          <h3>Es responsabilidad del profesor:</h3>
+          <ol class="reglamento-list">
+            <li>Mantener el orden y buen uso de los equipos y materiales dentro del laboratorio.</li>
+            <li>Dejar la zona de trabajo limpia y ordenada.</li>
+            <li>Permanecer en el laboratorio hasta que se retire el último alumno a su cargo.</li>
+          </ol>
+        </section>
+      </div>
+      <div class="modal-footer">
+        <button id="close-reglamento-footer" class="btn btn-outline btn-sm" type="button">Cerrar</button>
+        <button id="accept-reglamento-btn" class="btn btn-primary btn-sm" type="button">He leído y acepto</button>
       </div>
     </div>
   </div>

@@ -11,6 +11,7 @@
 -- ============================================================================
 
 -- Limpieza opcional para permitir re-ejecución limpia en entornos de prueba
+DROP TABLE IF EXISTS bloqueos_temporales CASCADE;
 DROP TABLE IF EXISTS bitacora_movimientos CASCADE;
 DROP TABLE IF EXISTS notificaciones CASCADE;
 DROP TABLE IF EXISTS asistencias CASCADE;
@@ -72,8 +73,9 @@ CREATE TABLE almacen (
   tipo TEXT NOT NULL CHECK (tipo IN ('herramienta', 'consumible', 'epp')),
   subcategoria VARCHAR(80) NULL,
   unidad TEXT NOT NULL,
-  existencia NUMERIC(10,2) NOT NULL DEFAULT 0 CHECK (existencia >= 0),
-  stock_maximo NUMERIC(10,2) NULL CHECK (stock_maximo IS NULL OR stock_maximo >= 0),
+  existencia INTEGER NOT NULL DEFAULT 0 CHECK (existencia >= 0),
+  stock_maximo INTEGER NULL CHECK (stock_maximo IS NULL OR stock_maximo >= 0),
+  descripcion TEXT NULL,
   observaciones VARCHAR(300) NULL,
   activo BOOLEAN NOT NULL DEFAULT TRUE,
   actualizado_en TIMESTAMPTZ NOT NULL DEFAULT NOW()
@@ -106,7 +108,7 @@ CREATE TABLE reservacion_materiales (
   id_detalle SERIAL PRIMARY KEY,
   id_reservacion INT NOT NULL REFERENCES reservaciones(id_reservacion) ON DELETE CASCADE,
   id_item INT NOT NULL REFERENCES almacen(id_item) ON DELETE RESTRICT,
-  cantidad NUMERIC(10,2) NOT NULL CHECK (cantidad > 0),
+  cantidad INTEGER NOT NULL CHECK (cantidad > 0),
   UNIQUE (id_reservacion, id_item)
 );
 
@@ -141,6 +143,24 @@ CREATE TABLE bitacora_movimientos (
   creado_en TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+-- 11) bloqueos_temporales: Apartado temporal ("soft lock") para evitar empalmes en vivo
+CREATE TABLE bloqueos_temporales (
+  id_bloqueo SERIAL PRIMARY KEY,
+  token_sesion TEXT NOT NULL UNIQUE,
+  id_usuario INT NULL REFERENCES usuarios(id_usuario) ON DELETE SET NULL,
+  fecha_uso DATE NOT NULL,
+  hora_entrada TIME NOT NULL,
+  hora_salida TIME NOT NULL,
+  materiales JSONB NOT NULL DEFAULT '[]'::jsonb,
+  expira_en TIMESTAMPTZ NOT NULL,
+  actualizado_en TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  CHECK (hora_salida > hora_entrada)
+);
+
+ALTER TABLE bloqueos_temporales DISABLE ROW LEVEL SECURITY;
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE bloqueos_temporales TO anon, authenticated;
+GRANT USAGE, SELECT ON SEQUENCE bloqueos_temporales_id_bloqueo_seq TO anon, authenticated;
+
 -- ============================================================================
 -- 2. ÍNDICES PARA CONSULTAS FRECUENTES
 -- ============================================================================
@@ -150,6 +170,7 @@ CREATE INDEX idx_reservaciones_alumno ON reservaciones (id_alumno);
 CREATE INDEX idx_reservaciones_folio ON reservaciones (folio);
 CREATE INDEX idx_bitacora_creado_en ON bitacora_movimientos (creado_en DESC);
 CREATE INDEX idx_horarios_dia_activo ON horarios_apertura (dia_semana, activo);
+CREATE INDEX idx_bloqueos_fecha_expira ON bloqueos_temporales (fecha_uso, expira_en);
 
 -- ============================================================================
 -- 3. TRIGGERS DE ACTUALIZACIÓN AUTOMÁTICA DE TIMESTAMPS
@@ -170,6 +191,11 @@ CREATE TRIGGER trg_almacen_actualizado_en
 
 CREATE TRIGGER trg_reservaciones_actualizado_en
   BEFORE UPDATE ON reservaciones
+  FOR EACH ROW
+  EXECUTE FUNCTION actualizar_timestamp();
+
+CREATE TRIGGER trg_bloqueos_actualizado_en
+  BEFORE UPDATE ON bloqueos_temporales
   FOR EACH ROW
   EXECUTE FUNCTION actualizar_timestamp();
 
@@ -241,58 +267,59 @@ INSERT INTO horarios_apertura (dia_semana, hora_apertura, hora_cierre, activo) V
   (6, '09:00', '12:00', FALSE);
 
 -- 4.5 Catálogo real de almacén PIAR (50 artículos exactos: herramienta, consumible, epp)
--- Nota: Las existencias reflejan el inventario base PIAR; la reservación autorizada semilla no descuenta de esta tabla.
-INSERT INTO almacen (id_item, nombre, tipo, subcategoria, unidad, existencia, stock_maximo, observaciones, activo) VALUES
-  (1,  'Soldadora Inversora SMAW (Munich 110V)', 'herramienta', 'Eléctricas', 'pza', 1, 1, '[ATENCIÓN] Pinza portaelectrodo sin tornillo de sujeción (requiere tornillo para usarse).', TRUE),
-  (2,  'Amoladoras / Pulidor', 'herramienta', 'Eléctricas', 'pza', 1, 2, '[ATENCIÓN] Una amoladora tiene el switch de encendido dañado.', TRUE),
-  (3,  'Piqueta martillo para soldador', 'herramienta', 'Manuales', 'pza', 2, 2, 'Para retirar escoria.', TRUE),
-  (4,  'Cepillo de alambre', 'herramienta', 'Manuales', 'pza', 5, 5, 'Limpieza de óxido, escoria y salpicaduras.', TRUE),
-  (5,  'Escuadra magnética', 'herramienta', 'Manuales', 'pza', 1, 1, 'Para sujetar piezas metálicas al soldar (en PIAR-REDES figuraban 2).', TRUE),
-  (6,  'Tornillo de banco 4"', 'herramienta', 'Manuales', 'pza', 1, 1, 'Sujeción fija para corte, lijado o armado.', TRUE),
-  (7,  'Prensa de hierro nodular 4"', 'herramienta', 'Manuales', 'pza', 1, 1, 'Sujeción tipo "C".', TRUE),
-  (8,  'Prensa esquinera profesional 3" (aluminio)', 'herramienta', 'Manuales', 'pza', 3, 3, 'Para uniones de piezas a 90 grados.', TRUE),
-  (9,  'Pinza de presión', 'herramienta', 'Manuales', 'pza', 1, 2, '[ATENCIÓN] 1 pinza de presión de 5" no sirve.', TRUE),
-  (10, 'Llave de amoladora', 'herramienta', 'Manuales', 'pza', 1, 1, 'Para cambiar discos de corte/desbaste.', TRUE),
-  (11, 'Cincel', 'herramienta', 'Manuales', 'pza', 1, 1, 'Corte o desbaste de metal en frío.', TRUE),
-  (12, 'Pinza corta pernos 24" (cizallas)', 'herramienta', 'Manuales', 'pza', 1, 1, 'Corte de varillas/metal.', TRUE),
-  (13, 'Juego de dados matriz para dobladora de tubo', 'herramienta', 'Manuales', 'pza', 5, 6, 'Herrería / doblado de tubos de acero.', TRUE),
-  (14, 'Electrodos E6013 1/8"', 'consumible', 'Aporte', 'kg', 6, 10, 'Electrodo de aporte para soldadura SMAW.', TRUE),
-  (15, 'Carrete de microalambre tubular sin gas 1 kg (Truper 13750, FCAW)', 'consumible', 'Aporte', 'kg', 3, 3, 'Soldadura de núcleo fundente (en PIAR-REDES figuraban 4 kg).', TRUE),
-  (16, 'Paquete puntas de contacto 0.9 mm (.035")', 'consumible', 'Aporte', 'pza', 3, 10, '[STOCK BAJO] Repuesto para soldadora MIG/FCAW.', TRUE),
-  (17, 'Cristal para careta sombra 12', 'consumible', 'Aporte', 'pza', 100, 100, 'Filtro pasivo de repuesto para caretas de soldar.', TRUE),
-  (18, 'Discos de corte (para metal)', 'consumible', 'Abrasivos', 'caja', 3, 3, 'Cada caja contiene 50 discos.', TRUE),
-  (19, 'Disco lija laminado (Discos Flap)', 'consumible', 'Abrasivos', 'pza', 7, 7, 'Desbaste y pulido de metales.', TRUE),
-  (20, 'Disco abrasivo Austromex 733 corte metal 14"', 'consumible', 'Abrasivos', 'pza', 1, 3, '[STOCK BAJO] Para cortadora sensitiva/tronzadora.', TRUE),
-  (21, 'Disco rueda abrasiva', 'consumible', 'Abrasivos', 'pza', 1, 1, 'Óxido de aluminio para esmeril de banco.', TRUE),
-  (22, 'Cardas circulares para esmeril de banco (6" Truper)', 'consumible', 'Abrasivos', 'pza', 2, 2, 'Limpieza y acabado fino en metal.', TRUE),
-  (23, 'Brocas para metal', 'consumible', 'Abrasivos', 'pza', 2, 2, 'Adicional: el Kit de Brocas incluye 2 brocas de metal (5/32 y 7/32).', TRUE),
-  (24, 'Primario para herreros', 'consumible', 'Abrasivos', 'pza', 1, 1, 'Preparación de superficies metálicas.', TRUE),
-  (25, 'Fondo anticorrosivo (Berel Noxid rojo óxido)', 'consumible', 'Abrasivos', 'litro', 1, 1, 'Protección contra corrosión en hierro/acero.', TRUE),
-  (26, 'Pintura aerosol Aerocomex rojo metálico', 'consumible', 'Abrasivos', 'pza', 0.5, 1, 'Uso en metal ferroso (50% restante).', TRUE),
-  (27, 'Pintura en aerosol (Pretul cromado metálico)', 'consumible', 'Abrasivos', 'pza', 0.5, 1, 'Acabado cromado metálico (50% restante).', TRUE),
-  (28, 'Lubricante multiusos WD-40', 'consumible', 'Abrasivos', 'pza', 0, 2, '[AGOTADO] Se indica que se necesita comprar.', TRUE),
-  (29, 'Careta para soldar eléctrica Oakland', 'epp', 'EPP', 'pza', 4, 4, '[ATENCIÓN] 1 careta dañada del mecanismo de apertura.', TRUE),
-  (30, 'Careta para soldar eléctrica Foy', 'epp', 'EPP', 'pza', 1, 1, 'Careta electrónica en buen estado.', TRUE),
-  (31, 'Careta para soldar pasiva (Cabel)', 'epp', 'EPP', 'pza', 2, 2, '[ATENCIÓN] Se encuentran deterioradas del visor.', TRUE),
-  (32, 'Careta para soldar manual', 'epp', 'EPP', 'pza', 1, 1, '[ATENCIÓN] Falta colocarle el vidrio (hay cristales sombra 12 en stock).', TRUE),
-  (33, 'Careta de protección facial (esmerilado/pulido)', 'epp', 'EPP', 'pza', 2, 2, '[ATENCIÓN] Una se encuentra dañada.', TRUE),
-  (34, 'Guantes para soldar', 'epp', 'EPP', 'par', 11, 11, 'Azules: 6, Rojos: 2, Blancos: 3.', TRUE),
-  (35, 'Petos / Delantales de carnaza', 'epp', 'EPP', 'pza', 6, 6, '[ATENCIÓN] 2 amarillos y 5 blancos; uno tiene la correa rota.', TRUE),
-  (36, 'Polainas de carnaza', 'epp', 'EPP', 'par', 7, 7, '4 Dogotuls, 2 INFRA y 1 sin marca.', TRUE),
-  (37, 'Mangas de carnaza para soldador', 'epp', 'EPP', 'par', 9, 10, '[ATENCIÓN] Amarillas: 6, Blancas: 2, Naranja: 1, Rojas: 0 (agotadas).', TRUE),
-  (38, 'Lentes de seguridad micas claras', 'epp', 'EPP', 'pza', 15, 18, '[ATENCIÓN] Sumando ambos registros (4/4 y 11/14); 2 rotos.', TRUE),
-  (39, 'Protectores auditivos', 'epp', 'EPP', 'pza', 10, 11, 'Concha: 2/2, Tapones desechables: 8/9 (útiles para amoladora/esmeril).', TRUE),
-  (40, 'Escuadra de 30 cm con nivel', 'herramienta', 'Medición', 'pza', 1, 1, 'Instrumento de medición y trazado.', TRUE),
-  (41, 'Flexómetro Truper 5 m', 'herramienta', 'Medición', 'pza', 2, 2, 'Instrumento de medición y trazado.', TRUE),
-  (42, 'Regla metálica 30 cm', 'herramienta', 'Medición', 'pza', 3, 3, 'Instrumento de medición y trazado.', TRUE),
-  (43, 'Vernier (carátula / análogo / digital)', 'herramienta', 'Medición', 'pza', 1, 1, 'Verificar disponibilidad exacta en almacén PIAR.', TRUE),
-  (44, 'Micrómetro', 'herramienta', 'Medición', 'pza', 1, 1, 'Verificar disponibilidad exacta en almacén PIAR.', TRUE),
-  (45, 'Lona roja protectora para soldadura (A-EQSOLDAR-LONARJ)', 'epp', 'PIAR-REDES', 'pza', 1, 1, '[ATENCIÓN] Solo aparece en hoja PIAR-REDES (verificar existencia / solicitar).', TRUE),
-  (46, 'Máquina de soldar (C-EQSOLDAR-MQSOLD)', 'herramienta', 'PIAR-REDES', 'pza', 1, 1, '[ATENCIÓN] Solo en PIAR-REDES; verificar si es soldadora MIG/microalambre.', TRUE),
-  (47, 'Lijas de fierro (B-CONSUMIBLE-LIJFIER)', 'consumible', 'PIAR-REDES', 'pza', 3, 3, 'Solo aparece en hoja PIAR-REDES (verificar existencia).', TRUE),
-  (48, 'Rodillo para dobladora de tubo (A-HERRAMIENTA-RDLLS)', 'herramienta', 'PIAR-REDES', 'pza', 2, 2, 'Solo aparece en hoja PIAR-REDES (verificar existencia).', TRUE),
-  (49, 'Adaptadores para doblador de tubos (C-HERRAMIENTA-ADPDO)', 'herramienta', 'PIAR-REDES', 'pza', 0, 1, '[AGOTADO] Solo en PIAR-REDES (SOLICITAR).', TRUE),
-  (50, 'Segueta / Cegueta (C-HERRAMIENTA-CEGU)', 'herramienta', 'PIAR-REDES', 'pza', 0, 1, '[AGOTADO] Solo en PIAR-REDES (SOLICITAR).', TRUE);
+-- Nota: Las existencias se manejan en números enteros y `descripcion` se muestra al alumno;
+--       `observaciones` es exclusivo del panel de Administrador/Maestro.
+INSERT INTO almacen (id_item, nombre, tipo, subcategoria, unidad, existencia, stock_maximo, descripcion, observaciones, activo) VALUES
+  (1,  'Soldadora Inversora SMAW (Munich 110V)', 'herramienta', 'Eléctricas', 'pza', 1, 1, 'Equipo para soldadura por electrodo revestido.', '[ATENCIÓN] Pinza portaelectrodo sin tornillo de sujeción (requiere tornillo para usarse).', TRUE),
+  (2,  'Amoladoras / Pulidor', 'herramienta', 'Eléctricas', 'pza', 1, 2, 'Herramienta eléctrica para cortar y desbastar metal.', '[ATENCIÓN] Una amoladora tiene el switch de encendido dañado.', TRUE),
+  (3,  'Piqueta martillo para soldador', 'herramienta', 'Manuales', 'pza', 2, 2, 'Retira escoria tras el cordón de soldadura.', 'Para retirar escoria.', TRUE),
+  (4,  'Cepillo de alambre', 'herramienta', 'Manuales', 'pza', 5, 5, 'Limpia óxido, escoria y salpicaduras metálicas.', 'Limpieza de óxido, escoria y salpicaduras.', TRUE),
+  (5,  'Escuadra magnética', 'herramienta', 'Manuales', 'pza', 1, 1, 'Sujeta piezas metálicas en ángulo al soldar.', 'Para sujetar piezas metálicas al soldar (en PIAR-REDES figuraban 2).', TRUE),
+  (6,  'Tornillo de banco 4"', 'herramienta', 'Manuales', 'pza', 1, 1, 'Fija piezas para cortar, lijar o armar.', 'Sujeción fija para corte, lijado o armado.', TRUE),
+  (7,  'Prensa de hierro nodular 4"', 'herramienta', 'Manuales', 'pza', 1, 1, 'Sujeción manual tipo "C" para piezas.', 'Sujeción tipo "C".', TRUE),
+  (8,  'Prensa esquinera profesional 3" (aluminio)', 'herramienta', 'Manuales', 'pza', 3, 3, 'Sujeta uniones metálicas exactas a 90°.', 'Para uniones de piezas a 90 grados.', TRUE),
+  (9,  'Pinza de presión', 'herramienta', 'Manuales', 'pza', 1, 2, 'Sujeta y bloquea piezas firmemente sin soltar.', '[ATENCIÓN] 1 pinza de presión de 5" no sirve.', TRUE),
+  (10, 'Llave de amoladora', 'herramienta', 'Manuales', 'pza', 1, 1, 'Ajusta y cambia discos en la amoladora.', 'Para cambiar discos de corte/desbaste.', TRUE),
+  (11, 'Cincel', 'herramienta', 'Manuales', 'pza', 1, 1, 'Corta o desbasta metal en frío.', 'Corte o desbaste de metal en frío.', TRUE),
+  (12, 'Pinza corta pernos 24" (cizallas)', 'herramienta', 'Manuales', 'pza', 1, 1, 'Corta varillas, pernos y alambre grueso.', 'Corte de varillas/metal.', TRUE),
+  (13, 'Juego de dados matriz para dobladora de tubo', 'herramienta', 'Manuales', 'pza', 5, 6, 'Moldes para doblar tubos de acero.', 'Herrería / doblado de tubos de acero.', TRUE),
+  (14, 'Electrodos E6013 1/8"', 'consumible', 'Aporte', 'kg', 6, 10, 'Material de aporte para soldadura SMAW.', 'Electrodo de aporte para soldadura SMAW.', TRUE),
+  (15, 'Carrete de microalambre tubular sin gas 1 kg (Truper 13750, FCAW)', 'consumible', 'Aporte', 'kg', 3, 3, 'Alambre tubular de aporte sin gas.', 'Soldadura de núcleo fundente (en PIAR-REDES figuraban 4 kg).', TRUE),
+  (16, 'Paquete puntas de contacto 0.9 mm (.035")', 'consumible', 'Aporte', 'pza', 3, 10, 'Repuesto conductor para antorcha MIG/FCAW.', '[STOCK BAJO] Repuesto para soldadora MIG/FCAW.', TRUE),
+  (17, 'Cristal para careta sombra 12', 'consumible', 'Aporte', 'pza', 100, 100, 'Filtro oscuro de repuesto para caretas.', 'Filtro pasivo de repuesto para caretas de soldar.', TRUE),
+  (18, 'Discos de corte (para metal)', 'consumible', 'Abrasivos', 'caja', 3, 3, 'Discos abrasivos para corte de metal.', 'Cada caja contiene 50 discos.', TRUE),
+  (19, 'Disco lija laminado (Discos Flap)', 'consumible', 'Abrasivos', 'pza', 7, 7, 'Desbasta y pule cordones de soldadura.', 'Desbaste y pulido de metales.', TRUE),
+  (20, 'Disco abrasivo Austromex 733 corte metal 14"', 'consumible', 'Abrasivos', 'pza', 1, 3, 'Disco grande para cortadora de metal.', '[STOCK BAJO] Para cortadora sensitiva/tronzadora.', TRUE),
+  (21, 'Disco rueda abrasiva', 'consumible', 'Abrasivos', 'pza', 1, 1, 'Rueda abrasiva para esmeril de banco.', 'Óxido de aluminio para esmeril de banco.', TRUE),
+  (22, 'Cardas circulares para esmeril de banco (6" Truper)', 'consumible', 'Abrasivos', 'pza', 2, 2, 'Cepillo giratorio para limpiar y pulir metal.', 'Limpieza y acabado fino en metal.', TRUE),
+  (23, 'Brocas para metal', 'consumible', 'Abrasivos', 'pza', 2, 2, 'Perforación precisa en piezas metálicas.', 'Adicional: el Kit de Brocas incluye 2 brocas de metal (5/32 y 7/32).', TRUE),
+  (24, 'Primario para herreros', 'consumible', 'Abrasivos', 'pza', 1, 1, 'Prepara superficies metálicas antes de pintar.', 'Preparación de superficies metálicas.', TRUE),
+  (25, 'Fondo anticorrosivo (Berel Noxid rojo óxido)', 'consumible', 'Abrasivos', 'litro', 1, 1, 'Protege hierro y acero contra oxidación.', 'Protección contra corrosión en hierro/acero.', TRUE),
+  (26, 'Pintura aerosol Aerocomex rojo metálico', 'consumible', 'Abrasivos', 'pza', 1, 1, 'Pintura en spray acabado rojo metálico.', 'Uso en metal ferroso (50% restante).', TRUE),
+  (27, 'Pintura en aerosol (Pretul cromado metálico)', 'consumible', 'Abrasivos', 'pza', 1, 1, 'Pintura en spray acabado cromado metálico.', 'Acabado cromado metálico (50% restante).', TRUE),
+  (28, 'Lubricante multiusos WD-40', 'consumible', 'Abrasivos', 'pza', 0, 2, 'Lubrica, afloja piezas y desplaza humedad.', '[AGOTADO] Se indica que se necesita comprar.', TRUE),
+  (29, 'Careta para soldar eléctrica Oakland', 'epp', 'EPP', 'pza', 4, 4, 'Protege rostro y ojos con oscurecimiento automático.', '[ATENCIÓN] 1 careta dañada del mecanismo de apertura.', TRUE),
+  (30, 'Careta para soldar eléctrica Foy', 'epp', 'EPP', 'pza', 1, 1, 'Protege rostro y ojos con filtro electrónico.', 'Careta electrónica en buen estado.', TRUE),
+  (31, 'Careta para soldar pasiva (Cabel)', 'epp', 'EPP', 'pza', 2, 2, 'Protege rostro y vista con filtro fijo.', '[ATENCIÓN] Se encuentran deterioradas del visor.', TRUE),
+  (32, 'Careta para soldar manual', 'epp', 'EPP', 'pza', 1, 1, 'Escudo manual contra chispas y radiación.', '[ATENCIÓN] Falta colocarle el vidrio (hay cristales sombra 12 en stock).', TRUE),
+  (33, 'Careta de protección facial (esmerilado/pulido)', 'epp', 'EPP', 'pza', 2, 2, 'Visor transparente contra chispas al esmerilar.', '[ATENCIÓN] Una se encuentra dañada.', TRUE),
+  (34, 'Guantes para soldar', 'epp', 'EPP', 'par', 11, 11, 'Protegen manos del calor y chispas.', 'Azules: 6, Rojos: 2, Blancos: 3.', TRUE),
+  (35, 'Petos / Delantales de carnaza', 'epp', 'EPP', 'pza', 6, 6, 'Protege torso y piernas contra salpicaduras.', '[ATENCIÓN] 2 amarillos y 5 blancos; uno tiene la correa rota.', TRUE),
+  (36, 'Polainas de carnaza', 'epp', 'EPP', 'par', 7, 7, 'Protegen calzado y tobillos de chispas.', '4 Dogotuls, 2 INFRA y 1 sin marca.', TRUE),
+  (37, 'Mangas de carnaza para soldador', 'epp', 'EPP', 'par', 9, 10, 'Protegen brazos del calor y salpicaduras.', '[ATENCIÓN] Amarillas: 6, Blancas: 2, Naranja: 1, Rojas: 0 (agotadas).', TRUE),
+  (38, 'Lentes de seguridad micas claras', 'epp', 'EPP', 'pza', 15, 18, 'Protegen ojos contra partículas al cortar.', '[ATENCIÓN] Sumando ambos registros (4/4 y 11/14); 2 rotos.', TRUE),
+  (39, 'Protectores auditivos', 'epp', 'EPP', 'pza', 10, 11, 'Reducen ruido intenso de máquinas y esmeril.', 'Concha: 2/2, Tapones desechables: 8/9 (útiles para amoladora/esmeril).', TRUE),
+  (40, 'Escuadra de 30 cm con nivel', 'herramienta', 'Medición', 'pza', 1, 1, 'Mide ángulos rectos y verifica nivelación.', 'Instrumento de medición y trazado.', TRUE),
+  (41, 'Flexómetro Truper 5 m', 'herramienta', 'Medición', 'pza', 2, 2, 'Cinta métrica retráctil para medir longitudes.', 'Instrumento de medición y trazado.', TRUE),
+  (42, 'Regla metálica 30 cm', 'herramienta', 'Medición', 'pza', 3, 3, 'Mide y traza líneas rectas en metal.', 'Instrumento de medición y trazado.', TRUE),
+  (43, 'Vernier (carátula / análogo / digital)', 'herramienta', 'Medición', 'pza', 1, 1, 'Mide espesores y diámetros con precisión.', 'Verificar disponibilidad exacta en almacén PIAR.', TRUE),
+  (44, 'Micrómetro', 'herramienta', 'Medición', 'pza', 1, 1, 'Mide dimensiones pequeñas con alta precisión.', 'Verificar disponibilidad exacta en almacén PIAR.', TRUE),
+  (45, 'Lona roja protectora para soldadura (A-EQSOLDAR-LONARJ)', 'epp', 'PIAR-REDES', 'pza', 1, 1, 'Aísla el área contra chispas y fuego.', '[ATENCIÓN] Solo aparece en hoja PIAR-REDES (verificar existencia / solicitar).', TRUE),
+  (46, 'Máquina de soldar (C-EQSOLDAR-MQSOLD)', 'herramienta', 'PIAR-REDES', 'pza', 1, 1, 'Equipo eléctrico para unir piezas metálicas.', '[ATENCIÓN] Solo en PIAR-REDES; verificar si es soldadora MIG/microalambre.', TRUE),
+  (47, 'Lijas de fierro (B-CONSUMIBLE-LIJFIER)', 'consumible', 'PIAR-REDES', 'pza', 3, 3, 'Lija manual para alisar y limpiar metal.', 'Solo aparece en hoja PIAR-REDES (verificar existencia).', TRUE),
+  (48, 'Rodillo para dobladora de tubo (A-HERRAMIENTA-RDLLS)', 'herramienta', 'PIAR-REDES', 'pza', 2, 2, 'Accesorio guía para curvar tubos metálicos.', 'Solo aparece en hoja PIAR-REDES (verificar existencia).', TRUE),
+  (49, 'Adaptadores para doblador de tubos (C-HERRAMIENTA-ADPDO)', 'herramienta', 'PIAR-REDES', 'pza', 0, 1, 'Acople auxiliar para doblar distintos diámetros.', '[AGOTADO] Solo en PIAR-REDES (SOLICITAR).', TRUE),
+  (50, 'Segueta / Cegueta (C-HERRAMIENTA-CEGU)', 'herramienta', 'PIAR-REDES', 'pza', 0, 1, 'Arco con hoja dentada para cortar metal.', '[AGOTADO] Solo en PIAR-REDES (SOLICITAR).', TRUE);
 
 -- 4.6 Reservaciones de ejemplo (CURRENT_DATE + 1):
 --   1 autorizada (Juan Pérez López, 10:00-12:00)

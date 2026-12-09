@@ -51,8 +51,70 @@
   window.APP_CONFIG = Object.assign({}, CONFIG_DEFAULTS, cfgPrevia);
   window.APP_CONFIG.DEMO_MODE = isDemoMode();
 
-  var SEED_VERSION = 'piar-2026-12-r2';
-  var SEED_VERSION_ANTERIOR = 'piar-2026-12';
+  var SEED_VERSION = 'piar-2026-12-r3';
+  var SEED_VERSION_ANTERIOR = 'piar-2026-12-r2';
+  var SEED_VERSIONES_MIGRABLES = ['piar-2026-12', 'piar-2026-12-r2'];
+
+  var DESCRIPCIONES_ALMACEN = {
+    1: 'Equipo para soldadura por electrodo revestido.',
+    2: 'Herramienta eléctrica para cortar y desbastar metal.',
+    3: 'Retira escoria tras el cordón de soldadura.',
+    4: 'Limpia óxido, escoria y salpicaduras metálicas.',
+    5: 'Sujeta piezas metálicas en ángulo al soldar.',
+    6: 'Fija piezas para cortar, lijar o armar.',
+    7: 'Sujeción manual tipo "C" para piezas.',
+    8: 'Sujeta uniones metálicas exactas a 90°.',
+    9: 'Sujeta y bloquea piezas firmemente sin soltar.',
+    10: 'Ajusta y cambia discos en la amoladora.',
+    11: 'Corta o desbasta metal en frío.',
+    12: 'Corta varillas, pernos y alambre grueso.',
+    13: 'Moldes para doblar tubos de acero.',
+    14: 'Material de aporte para soldadura SMAW.',
+    15: 'Alambre tubular de aporte sin gas.',
+    16: 'Repuesto conductor para antorcha MIG/FCAW.',
+    17: 'Filtro oscuro de repuesto para caretas.',
+    18: 'Discos abrasivos para corte de metal.',
+    19: 'Desbasta y pule cordones de soldadura.',
+    20: 'Disco grande para cortadora de metal.',
+    21: 'Rueda abrasiva para esmeril de banco.',
+    22: 'Cepillo giratorio para limpiar y pulir metal.',
+    23: 'Perforación precisa en piezas metálicas.',
+    24: 'Prepara superficies metálicas antes de pintar.',
+    25: 'Protege hierro y acero contra oxidación.',
+    26: 'Pintura en spray acabado rojo metálico.',
+    27: 'Pintura en spray acabado cromado metálico.',
+    28: 'Lubrica, afloja piezas y desplaza humedad.',
+    29: 'Protege rostro y ojos con oscurecimiento automático.',
+    30: 'Protege rostro y ojos con filtro electrónico.',
+    31: 'Protege rostro y vista con filtro fijo.',
+    32: 'Escudo manual contra chispas y radiación.',
+    33: 'Visor transparente contra chispas al esmerilar.',
+    34: 'Protegen manos del calor y chispas.',
+    35: 'Protege torso y piernas contra salpicaduras.',
+    36: 'Protegen calzado y tobillos de chispas.',
+    37: 'Protegen brazos del calor y salpicaduras.',
+    38: 'Protegen ojos contra partículas al cortar.',
+    39: 'Reducen ruido intenso de máquinas y esmeril.',
+    40: 'Mide ángulos rectos y verifica nivelación.',
+    41: 'Cinta métrica retráctil para medir longitudes.',
+    42: 'Mide y traza líneas rectas en metal.',
+    43: 'Mide espesores y diámetros con precisión.',
+    44: 'Mide dimensiones pequeñas con alta precisión.',
+    45: 'Aísla el área contra chispas y fuego.',
+    46: 'Equipo eléctrico para unir piezas metálicas.',
+    47: 'Lija manual para alisar y limpiar metal.',
+    48: 'Accesorio guía para curvar tubos metálicos.',
+    49: 'Acople auxiliar para doblar distintos diámetros.',
+    50: 'Arco con hoja dentada para cortar metal.'
+  };
+
+  function getDescripcionItem(idItem, descripcionActual) {
+    var limpia = typeof descripcionActual === 'string' ? descripcionActual.trim() : '';
+    if (limpia) {
+      return limpia;
+    }
+    return DESCRIPCIONES_ALMACEN[Number(idItem)] || '';
+  }
 
   /* Matrículas demo de 6 dígitos (alumnos sin contraseña). */
   var MATRICULAS_DEMO = {
@@ -222,8 +284,8 @@
       [23, 'Brocas para metal', 'consumible', 'Abrasivos', 2, 2, 'pza', 'Adicional: el Kit de Brocas incluye 2 brocas de metal (5/32 y 7/32).'],
       [24, 'Primario para herreros', 'consumible', 'Abrasivos', 1, 1, 'pza', 'Preparación de superficies metálicas.'],
       [25, 'Fondo anticorrosivo (Berel Noxid rojo óxido)', 'consumible', 'Abrasivos', 1, 1, 'litro', 'Protección contra corrosión en hierro/acero.'],
-      [26, 'Pintura aerosol Aerocomex rojo metálico', 'consumible', 'Abrasivos', 0.5, 1, 'pza', 'Uso en metal ferroso (50% restante).'],
-      [27, 'Pintura en aerosol (Pretul cromado metálico)', 'consumible', 'Abrasivos', 0.5, 1, 'pza', 'Acabado cromado metálico (50% restante).'],
+      [26, 'Pintura aerosol Aerocomex rojo metálico', 'consumible', 'Abrasivos', 1, 1, 'pza', 'Uso en metal ferroso (50% restante).'],
+      [27, 'Pintura en aerosol (Pretul cromado metálico)', 'consumible', 'Abrasivos', 1, 1, 'pza', 'Acabado cromado metálico (50% restante).'],
       [28, 'Lubricante multiusos WD-40', 'consumible', 'Abrasivos', 0, 2, 'pza', '[AGOTADO] Se indica que se necesita comprar.'],
       [29, 'Careta para soldar eléctrica Oakland', 'epp', 'EPP', 4, 4, 'pza', '[ATENCIÓN] 1 careta dañada del mecanismo de apertura.'],
       [30, 'Careta para soldar eléctrica Foy', 'epp', 'EPP', 1, 1, 'pza', 'Careta electrónica en buen estado.'],
@@ -258,6 +320,7 @@
         existencia: f[4],
         stock_maximo: f[5],
         unidad: f[6],
+        descripcion: DESCRIPCIONES_ALMACEN[f[0]] || '',
         observaciones: f[7],
         activo: true,
         actualizado_en: ahoraISO
@@ -427,11 +490,14 @@
   window.TallerDataUtils = {
     SEED_VERSION: SEED_VERSION,
     SEED_VERSION_ANTERIOR: SEED_VERSION_ANTERIOR,
+    SEED_VERSIONES_MIGRABLES: SEED_VERSIONES_MIGRABLES,
+    DESCRIPCIONES_ALMACEN: DESCRIPCIONES_ALMACEN,
     MATRICULAS_DEMO: MATRICULAS_DEMO,
     ADMINS_REALES: ADMINS_REALES,
     ID_ROL_ADMIN: ID_ROL_ADMIN,
     DIAS_SEMANA: DIAS_SEMANA,
     isDemoMode: isDemoMode,
+    getDescripcionItem: getDescripcionItem,
     getLocalDate: getLocalDate,
     getDiaSemanaISO: getDiaSemanaISO,
     getProximoDiaHabil: getProximoDiaHabil,

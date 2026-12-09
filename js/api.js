@@ -11,8 +11,14 @@
   'use strict';
 
   var DB_STORAGE_KEY = 'une_taller_db_v1';
+  var LOCKS_STORAGE_KEY = 'une_taller_bloqueos_v1';
+  var LOCK_TOKEN_SESSION_KEY = 'une_taller_lock_token_v1';
+  var LOCK_TTL_MS = 5 * 60 * 1000;
   var VALID_ITEM_TYPES = ['herramienta', 'consumible', 'epp'];
   var supabaseClientCache = null;
+  var softLocksTableMissing = false;
+  var softLocksWarningLogged = false;
+  var fallbackSessionLockToken = '';
 
   /* ==========================================================================
    * Utilidades generales (config, fechas, horas, decimales, SHA-256, tokens)
@@ -44,24 +50,50 @@
     if (window.DEMO_SEED && window.DEMO_SEED.seed_version) {
       return String(window.DEMO_SEED.seed_version);
     }
-    return 'piar-2026-12-r2';
+    return 'piar-2026-12-r3';
   }
 
   /**
-   * Normaliza un valor numérico (incluyendo strings NUMERIC de Supabase) redondeado a 2 decimales.
+   * Normaliza un valor numérico (incluyendo datos legacy como 0.5) a entero no negativo.
+   * Valores > 0 y < 1 (como 0.5 en aerosoles previos) se normalizan a 1.
    * @param {number|string} valor
    * @returns {number}
    */
-  function round2(valor) {
-    var n = Number(valor);
-    if (!isFinite(n)) {
+  function toStorageInt(valor) {
+    if (valor === undefined || valor === null || valor === '') {
       return NaN;
     }
-    return Math.round(n * 100) / 100;
+    var n = Number(valor);
+    if (!isFinite(n) || isNaN(n)) {
+      return NaN;
+    }
+    if (n <= 0) {
+      return 0;
+    }
+    if (n < 1) {
+      return 1;
+    }
+    return Math.floor(n);
+  }
+
+  /**
+   * Valida estrictamente que un valor numérico sea un entero >= 0.
+   * @param {number|string} valor
+   * @returns {number} Entero válido o NaN si es negativo o decimal.
+   */
+  function parseStrictNonNegInt(valor) {
+    if (valor === undefined || valor === null || valor === '') {
+      return NaN;
+    }
+    var n = Number(valor);
+    if (!isFinite(n) || isNaN(n) || n < 0 || !Number.isInteger(n)) {
+      return NaN;
+    }
+    return n;
   }
 
   function formatQty(valor) {
-    var n = round2(valor);
+    var n = toStorageInt(valor);
     if (isNaN(n)) {
       return '0';
     }
@@ -82,17 +114,25 @@
     return limpio;
   }
 
+  function getDescripcionItem(idItem, descripcionActual) {
+    var actual = normalizarTextoOpcional(descripcionActual, 300);
+    if (window.TallerDataUtils && typeof window.TallerDataUtils.getDescripcionItem === 'function') {
+      return window.TallerDataUtils.getDescripcionItem(idItem, actual || '');
+    }
+    return actual || '';
+  }
+
   function normalizarStockMaximo(valor) {
     if (valor === undefined || valor === null || valor === '') {
       return null;
     }
-    var n = round2(valor);
+    var n = toStorageInt(valor);
     return isNaN(n) ? NaN : n;
   }
 
   function normalizarItemAlmacen(item) {
     var stockMax = normalizarStockMaximo(item && item.stock_maximo);
-    var existencia = round2(item && item.existencia);
+    var existencia = toStorageInt(item && item.existencia);
     return {
       id_item: Number(item.id_item),
       nombre: item.nombre,
@@ -101,6 +141,7 @@
       unidad: item.unidad,
       existencia: isNaN(existencia) ? 0 : existencia,
       stock_maximo: isNaN(stockMax) ? null : stockMax,
+      descripcion: getDescripcionItem(item && item.id_item, item && item.descripcion),
       observaciones: normalizarTextoOpcional(item.observaciones, 300),
       activo: Boolean(item.activo),
       actualizado_en: item.actualizado_en || null
@@ -437,17 +478,47 @@
     return db;
   }
 
+  function migrarHaciaPiarR3(db, expectedVersion) {
+    if (db.seed_version === 'piar-2026-12') {
+      db = migrarDesdePiarR1(db, 'piar-2026-12-r2');
+    }
+
+    (db.almacen || []).forEach(function (item) {
+      var ex = toStorageInt(item.existencia);
+      item.existencia = isNaN(ex) ? 0 : ex;
+
+      if (item.stock_maximo !== undefined && item.stock_maximo !== null && item.stock_maximo !== '') {
+        var maxEx = toStorageInt(item.stock_maximo);
+        item.stock_maximo = isNaN(maxEx) ? null : maxEx;
+      }
+
+      item.descripcion = getDescripcionItem(item.id_item, item.descripcion);
+    });
+
+    (db.reservacion_materiales || []).forEach(function (det) {
+      var cant = toStorageInt(det.cantidad);
+      if (!isNaN(cant) && cant > 0) {
+        det.cantidad = cant;
+      }
+    });
+
+    db.seed_version = expectedVersion;
+    saveDemoDB(db);
+    return db;
+  }
+
   /**
    * Carga la base local demo.
    * - Si coincide con la versión esperada, la devuelve intacta.
-   * - Si tiene la versión anterior (`piar-2026-12`), migra incrementalmente
-   *   agregando los nuevos administradores y matrículas de 6 dígitos SIN borrar
-   *   reservaciones ni inventario actual.
+   * - Si tiene una versión migrable (`piar-2026-12` o `piar-2026-12-r2`), migra
+   *   incrementalmente SIN borrar reservaciones ni inventario actual.
    * - Si es más antigua o inválida, reemplaza con semilla fresca.
    */
   function loadDemoDB() {
     var expectedVersion = getExpectedSeedVersion();
-    var prevVersion = (window.TallerDataUtils && window.TallerDataUtils.SEED_VERSION_ANTERIOR) || 'piar-2026-12';
+    var migrables = (window.TallerDataUtils && Array.isArray(window.TallerDataUtils.SEED_VERSIONES_MIGRABLES))
+      ? window.TallerDataUtils.SEED_VERSIONES_MIGRABLES
+      : ['piar-2026-12', 'piar-2026-12-r2'];
     try {
       var raw = localStorage.getItem(DB_STORAGE_KEY);
       if (raw) {
@@ -459,8 +530,8 @@
           if (parsed.seed_version === expectedVersion) {
             return parsed;
           }
-          if (parsed.seed_version === prevVersion) {
-            return migrarDesdePiarR1(parsed, expectedVersion);
+          if (migrables.indexOf(parsed.seed_version) !== -1) {
+            return migrarHaciaPiarR3(parsed, expectedVersion);
           }
         }
       }
@@ -531,7 +602,7 @@
         detallesPorRes[idRes] = [];
       }
       var item = almacenMap[Number(det.id_item)] || {};
-      var cantidadNum = round2(det.cantidad);
+      var cantidadNum = toStorageInt(det.cantidad);
       detallesPorRes[idRes].push({
         id_detalle: Number(det.id_detalle),
         id_reservacion: idRes,
@@ -601,9 +672,9 @@
         return;
       }
       var idItem = Number(m.id_item !== undefined ? m.id_item : m.id);
-      var cantidad = round2(m.cantidad);
+      var cantidad = toStorageInt(m.cantidad);
       if (!isNaN(idItem) && idItem > 0 && !isNaN(cantidad) && cantidad > 0) {
-        acumulado[idItem] = round2((acumulado[idItem] || 0) + cantidad);
+        acumulado[idItem] = (acumulado[idItem] || 0) + cantidad;
       }
     });
     return Object.keys(acumulado).map(function (key) {
@@ -753,7 +824,7 @@
     var promesas = [
       sb.from('usuarios').select('id_usuario, nombre, correo, matricula, activo, creado_en').in('id_usuario', idsUsuarios),
       sb.from('reservacion_materiales').select('id_detalle, id_reservacion, id_item, cantidad').in('id_reservacion', idsRes),
-      sb.from('almacen').select('id_item, nombre, tipo, subcategoria, unidad, existencia, stock_maximo, observaciones, activo, actualizado_en'),
+      sb.from('almacen').select('*'),
       sb.from('asistencias').select('id_asistencia, id_reservacion, hora_entrada_real, hora_salida_real, registrado_por').in('id_reservacion', idsRes)
     ];
 
@@ -1388,7 +1459,7 @@
     var sb = getSupabaseClient();
     var query = sb
       .from('almacen')
-      .select('id_item, nombre, tipo, subcategoria, unidad, existencia, stock_maximo, observaciones, activo, actualizado_en')
+      .select('*')
       .order('id_item', { ascending: true });
 
     if (!mostrarTodos) {
@@ -1403,9 +1474,413 @@
     return (res.data || []).map(normalizarItemAlmacen);
   }
 
+  /* ==========================================================================
+   * Bloqueos temporales ("soft locks") anti-empalmes entre pestañas/usuarios
+   * ========================================================================== */
+
+  function isMissingTableError(error) {
+    if (!error) {
+      return false;
+    }
+    var code = String(error.code || '').toUpperCase();
+    var status = Number(error.status || error.statusCode || 0);
+    var msg = String(error.message || error.details || error.hint || '');
+    return code === '42P01' ||
+      code === 'PGRST205' ||
+      code === 'PGRST204' ||
+      status === 404 ||
+      /does not exist|could not find|relation .*bloqueos_temporales/i.test(msg);
+  }
+
+  function warnSoftLocksUnavailable(error) {
+    softLocksTableMissing = true;
+    if (!softLocksWarningLogged) {
+      softLocksWarningLogged = true;
+      console.warn(
+        '[TallerAPI] La tabla bloqueos_temporales no está disponible aún; se omite el bloqueo temporal.',
+        error && error.message ? error.message : error
+      );
+    }
+  }
+
+  function getSessionLockToken() {
+    try {
+      var existing = sessionStorage.getItem(LOCK_TOKEN_SESSION_KEY);
+      if (existing && existing.trim()) {
+        return existing.trim();
+      }
+    } catch (err) {
+      // sessionStorage no disponible
+    }
+
+    if (fallbackSessionLockToken) {
+      return fallbackSessionLockToken;
+    }
+
+    var token = 'lock-' + generarTokenAprobacion().slice(0, 16);
+    fallbackSessionLockToken = token;
+    try {
+      sessionStorage.setItem(LOCK_TOKEN_SESSION_KEY, token);
+    } catch (err2) {
+      // Ignorar si sessionStorage falla
+    }
+    return token;
+  }
+
+  function normalizarBloqueo(b) {
+    if (!b || !b.token_sesion) {
+      return null;
+    }
+    var mats = [];
+    if (Array.isArray(b.materiales)) {
+      mats = normalizarMaterialesSolicitud(b.materiales);
+    } else if (typeof b.materiales === 'string') {
+      try {
+        mats = normalizarMaterialesSolicitud(JSON.parse(b.materiales));
+      } catch (e) {
+        mats = [];
+      }
+    }
+    return {
+      id_bloqueo: b.id_bloqueo ? Number(b.id_bloqueo) : null,
+      token_sesion: String(b.token_sesion).trim(),
+      id_usuario: b.id_usuario !== undefined && b.id_usuario !== null ? Number(b.id_usuario) : null,
+      fecha_uso: String(b.fecha_uso || '').slice(0, 10),
+      hora_entrada: normalizeTime(b.hora_entrada),
+      hora_salida: normalizeTime(b.hora_salida),
+      materiales: mats,
+      expira_en: b.expira_en || null,
+      actualizado_en: b.actualizado_en || null
+    };
+  }
+
+  function leerBloqueosActivosDemo() {
+    var ahoraMs = Date.now();
+    var lista = [];
+    var cambio = false;
+
+    try {
+      var raw = localStorage.getItem(LOCKS_STORAGE_KEY);
+      if (raw) {
+        var parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) {
+          parsed.forEach(function (item) {
+            var norm = normalizarBloqueo(item);
+            if (!norm || !norm.expira_en) {
+              cambio = true;
+              return;
+            }
+            var expMs = new Date(norm.expira_en).getTime();
+            if (isNaN(expMs) || expMs <= ahoraMs) {
+              cambio = true;
+              return;
+            }
+            lista.push(norm);
+          });
+        } else {
+          cambio = true;
+        }
+      }
+    } catch (err) {
+      return [];
+    }
+
+    if (cambio) {
+      guardarBloqueosDemo(lista);
+    }
+    return lista;
+  }
+
+  function guardarBloqueosDemo(lista) {
+    try {
+      localStorage.setItem(LOCKS_STORAGE_KEY, JSON.stringify(Array.isArray(lista) ? lista : []));
+    } catch (err) {
+      // Ignorar errores de almacenamiento
+    }
+  }
+
+  function calcularBloqueosOtros(bloqueos, myToken) {
+    var mapa = {};
+    (bloqueos || []).forEach(function (b) {
+      if (!b || (myToken && b.token_sesion === myToken)) {
+        return;
+      }
+      (b.materiales || []).forEach(function (m) {
+        var idItem = Number(m.id_item);
+        var cant = toStorageInt(m.cantidad);
+        if (!isNaN(idItem) && idItem > 0 && !isNaN(cant) && cant > 0) {
+          mapa[idItem] = (mapa[idItem] || 0) + cant;
+        }
+      });
+    });
+    return mapa;
+  }
+
+  /**
+   * Devuelve bloqueos temporales vigentes (expira_en > NOW()), opcionalmente filtrados por fecha_uso.
+   */
+  async function getBloqueosActivos(fechaISO) {
+    var fechaFiltro = (typeof fechaISO === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(fechaISO.trim()))
+      ? fechaISO.trim()
+      : '';
+
+    if (isDemoMode()) {
+      var activos = leerBloqueosActivosDemo();
+      return fechaFiltro
+        ? activos.filter(function (b) { return b.fecha_uso === fechaFiltro; })
+        : activos;
+    }
+
+    if (softLocksTableMissing) {
+      return [];
+    }
+
+    try {
+      var sb = getSupabaseClient();
+      var ahoraISO = new Date().toISOString();
+      var query = sb
+        .from('bloqueos_temporales')
+        .select('*')
+        .gt('expira_en', ahoraISO);
+
+      if (fechaFiltro) {
+        query = query.eq('fecha_uso', fechaFiltro);
+      }
+
+      var res = await query;
+      if (res.error) {
+        if (isMissingTableError(res.error)) {
+          warnSoftLocksUnavailable(res.error);
+        } else {
+          console.warn('[TallerAPI] Error consultando bloqueos_temporales:', res.error.message || res.error);
+        }
+        return [];
+      }
+
+      return (res.data || []).map(normalizarBloqueo).filter(Boolean);
+    } catch (error) {
+      if (isMissingTableError(error)) {
+        warnSoftLocksUnavailable(error);
+      } else {
+        console.warn('[TallerAPI] Error inesperado en getBloqueosActivos:', error && error.message ? error.message : error);
+      }
+      return [];
+    }
+  }
+
+  /**
+   * Adquiere o renueva el bloqueo temporal de un horario y los materiales seleccionados (TTL 5 min).
+   */
+  async function adquirirORenovarBloqueo(datos) {
+    var token = normalizarTextoOpcional(datos && datos.token_sesion, 120) || getSessionLockToken();
+    var idUsuario = (datos && datos.id_usuario) ? Number(datos.id_usuario) : getActorActualId();
+    var fechaUso = String((datos && datos.fecha_uso) || '').trim();
+    var horaEntrada = normalizeTime(datos && datos.hora_entrada);
+    var horaSalida = normalizeTime(datos && datos.hora_salida);
+    var materiales = normalizarMaterialesSolicitud(datos && datos.materiales);
+
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(fechaUso) || !horaEntrada || !horaSalida || horaSalida <= horaEntrada) {
+      return { ok: false, conflictoHorario: false, bloqueo: null, mensaje: 'Datos de horario inválidos para apartado temporal.' };
+    }
+
+    var ahora = Date.now();
+    var ahoraISO = new Date(ahora).toISOString();
+    var expiraISO = new Date(ahora + LOCK_TTL_MS).toISOString();
+
+    if (isDemoMode()) {
+      var activos = leerBloqueosActivosDemo();
+      var conflicto = activos.find(function (b) {
+        return b.token_sesion !== token &&
+          b.fecha_uso === fechaUso &&
+          horariosSeEmpalman(b.hora_entrada, b.hora_salida, horaEntrada, horaSalida);
+      });
+      if (conflicto) {
+        return {
+          ok: false,
+          conflictoHorario: true,
+          bloqueo: null,
+          mensaje: 'Este horario está en proceso de reserva por otro alumno.'
+        };
+      }
+
+      var existentes = activos.filter(function (b) { return b.token_sesion !== token; });
+      var nuevoRegistro = {
+        id_bloqueo: nextId(activos, 'id_bloqueo'),
+        token_sesion: token,
+        id_usuario: idUsuario || null,
+        fecha_uso: fechaUso,
+        hora_entrada: horaEntrada,
+        hora_salida: horaSalida,
+        materiales: materiales,
+        expira_en: expiraISO,
+        actualizado_en: ahoraISO
+      };
+      existentes.push(nuevoRegistro);
+      guardarBloqueosDemo(existentes);
+
+      return { ok: true, conflictoHorario: false, bloqueo: normalizarBloqueo(nuevoRegistro), mensaje: 'Bloqueo temporal activo.' };
+    }
+
+    if (softLocksTableMissing) {
+      return { ok: true, degradado: true, conflictoHorario: false, bloqueo: null };
+    }
+
+    try {
+      var sb = getSupabaseClient();
+      var bloqueosDia = await getBloqueosActivos(fechaUso);
+      if (softLocksTableMissing) {
+        return { ok: true, degradado: true, conflictoHorario: false, bloqueo: null };
+      }
+
+      var conflictoSupa = bloqueosDia.find(function (b) {
+        return b.token_sesion !== token &&
+          horariosSeEmpalman(b.hora_entrada, b.hora_salida, horaEntrada, horaSalida);
+      });
+      if (conflictoSupa) {
+        return {
+          ok: false,
+          conflictoHorario: true,
+          bloqueo: null,
+          mensaje: 'Este horario está en proceso de reserva por otro alumno.'
+        };
+      }
+
+      var payload = {
+        token_sesion: token,
+        id_usuario: idUsuario || null,
+        fecha_uso: fechaUso,
+        hora_entrada: horaEntrada,
+        hora_salida: horaSalida,
+        materiales: materiales,
+        expira_en: expiraISO,
+        actualizado_en: ahoraISO
+      };
+
+      var upRes = await sb
+        .from('bloqueos_temporales')
+        .upsert(payload, { onConflict: 'token_sesion' })
+        .select('*')
+        .single();
+
+      if (upRes.error) {
+        if (isMissingTableError(upRes.error)) {
+          warnSoftLocksUnavailable(upRes.error);
+          return { ok: true, degradado: true, conflictoHorario: false, bloqueo: null };
+        }
+        console.warn('[TallerAPI] No se pudo guardar bloqueo temporal:', upRes.error.message || upRes.error);
+        return { ok: true, degradado: true, conflictoHorario: false, bloqueo: null };
+      }
+
+      return {
+        ok: true,
+        conflictoHorario: false,
+        bloqueo: normalizarBloqueo(upRes.data),
+        mensaje: 'Bloqueo temporal activo.'
+      };
+    } catch (error) {
+      if (isMissingTableError(error)) {
+        warnSoftLocksUnavailable(error);
+      } else {
+        console.warn('[TallerAPI] Error en adquirirORenovarBloqueo:', error && error.message ? error.message : error);
+      }
+      return { ok: true, degradado: true, conflictoHorario: false, bloqueo: null };
+    }
+  }
+
+  /**
+   * Libera el bloqueo temporal asociado a `token_sesion`.
+   */
+  async function liberarBloqueo(tokenSesion) {
+    var token = normalizarTextoOpcional(tokenSesion, 120) || getSessionLockToken();
+    if (!token) {
+      return { ok: true };
+    }
+
+    if (isDemoMode()) {
+      var activos = leerBloqueosActivosDemo();
+      var restantes = activos.filter(function (b) { return b.token_sesion !== token; });
+      if (restantes.length !== activos.length) {
+        guardarBloqueosDemo(restantes);
+      }
+      return { ok: true };
+    }
+
+    if (softLocksTableMissing) {
+      return { ok: true, degradado: true };
+    }
+
+    try {
+      var sb = getSupabaseClient();
+      var delRes = await sb
+        .from('bloqueos_temporales')
+        .delete()
+        .eq('token_sesion', token);
+
+      if (delRes.error) {
+        if (isMissingTableError(delRes.error)) {
+          warnSoftLocksUnavailable(delRes.error);
+        } else {
+          console.warn('[TallerAPI] Error al liberar bloqueo temporal:', delRes.error.message || delRes.error);
+        }
+      }
+    } catch (error) {
+      if (isMissingTableError(error)) {
+        warnSoftLocksUnavailable(error);
+      } else {
+        console.warn('[TallerAPI] Error inesperado al liberar bloqueo:', error && error.message ? error.message : error);
+      }
+    }
+    return { ok: true };
+  }
+
+  /**
+   * Liberación best-effort síncrona / keepalive para pagehide y beforeunload.
+   */
+  function liberarBloqueoSync(tokenSesion) {
+    var token = normalizarTextoOpcional(tokenSesion, 120) || getSessionLockToken();
+    if (!token) {
+      return;
+    }
+
+    if (isDemoMode()) {
+      var activos = leerBloqueosActivosDemo();
+      var restantes = activos.filter(function (b) { return b.token_sesion !== token; });
+      if (restantes.length !== activos.length) {
+        guardarBloqueosDemo(restantes);
+      }
+      return;
+    }
+
+    if (softLocksTableMissing) {
+      return;
+    }
+
+    try {
+      var cfg = getConfig();
+      if (!cfg.SUPABASE_URL || !cfg.SUPABASE_ANON_KEY) {
+        return;
+      }
+      var endpoint = cfg.SUPABASE_URL.replace(/\/+$/, '') +
+        '/rest/v1/bloqueos_temporales?token_sesion=eq.' + encodeURIComponent(token);
+
+      fetch(endpoint, {
+        method: 'DELETE',
+        keepalive: true,
+        headers: {
+          apikey: cfg.SUPABASE_ANON_KEY,
+          Authorization: 'Bearer ' + cfg.SUPABASE_ANON_KEY
+        }
+      }).catch(function () {
+        // Ignorar fallos de red durante cierre de pestaña
+      });
+    } catch (err) {
+      // Ignorar errores en unload
+    }
+  }
+
   /**
    * Crea una nueva solicitud de reservación en estado 'pendiente'.
-   * Soporta cantidades decimales (p. ej. 0.5) redondeadas a 2 decimales.
+   * Maneja cantidades enteras estrictas y doble validación contra reservaciones y bloqueos temporales.
    */
   async function crearSolicitud(datos) {
     var idAlumno = Number(datos && datos.id_alumno);
@@ -1413,6 +1888,7 @@
     var horaEntrada = normalizeTime(datos && datos.hora_entrada);
     var horaSalida = normalizeTime(datos && datos.hora_salida);
     var materialesReq = normalizarMaterialesSolicitud(datos && datos.materiales);
+    var myLockToken = normalizarTextoOpcional(datos && datos.token_sesion, 120) || getSessionLockToken();
 
     if (!idAlumno || isNaN(idAlumno)) {
       return { ok: false, reservacion: null, mensaje: 'No se identificó al alumno solicitante.' };
@@ -1445,29 +1921,54 @@
         return { ok: false, reservacion: null, mensaje: 'El taller no cuenta con horario de apertura activo en esa fecha y franja.' };
       }
 
-      // Validar no empalme con reservaciones autorizadas
+      // Validar no empalme con reservaciones autorizadas o pendientes
       var hayEmpalme = db.reservaciones.some(function (r) {
         return r.fecha_uso === fechaUso &&
-          r.estado === 'autorizada' &&
+          (r.estado === 'autorizada' || r.estado === 'pendiente') &&
           horariosSeEmpalman(r.hora_entrada, r.hora_salida, horaEntrada, horaSalida);
       });
       if (hayEmpalme) {
-        return { ok: false, reservacion: null, mensaje: 'El horario seleccionado ya está ocupado por una reservación autorizada.' };
+        return {
+          ok: false,
+          reservacion: null,
+          mensaje: 'El horario seleccionado ya tiene una reservación registrada o pendiente de aprobación.'
+        };
       }
 
-      // Validar stock suficiente de materiales (soporte decimal)
+      // Validar no empalme con bloqueos temporales vigentes de otros usuarios
+      var bloqueosActivosDemo = leerBloqueosActivosDemo();
+      var bloqueoHorarioOtro = bloqueosActivosDemo.find(function (b) {
+        return b.token_sesion !== myLockToken &&
+          b.fecha_uso === fechaUso &&
+          horariosSeEmpalman(b.hora_entrada, b.hora_salida, horaEntrada, horaSalida);
+      });
+      if (bloqueoHorarioOtro) {
+        return {
+          ok: false,
+          reservacion: null,
+          mensaje: 'Este horario está siendo completado por otro alumno en este momento.'
+        };
+      }
+
+      var bloqueadosDemo = calcularBloqueosOtros(bloqueosActivosDemo, myLockToken);
+
+      // Validar stock suficiente de materiales considerando otros bloqueos temporales (enteros)
       for (var i = 0; i < materialesReq.length; i += 1) {
         var req = materialesReq[i];
         var item = db.almacen.find(function (a) { return Number(a.id_item) === req.id_item && a.activo; });
         if (!item) {
           return { ok: false, reservacion: null, mensaje: 'Uno de los materiales seleccionados ya no está disponible en almacén.' };
         }
-        var disp = round2(item.existencia);
-        if (req.cantidad <= 0 || disp < req.cantidad) {
+        var dispBase = toStorageInt(item.existencia);
+        var bloqueadoOtro = bloqueadosDemo[req.id_item] || 0;
+        var dispEfectivo = Math.max(0, dispBase - bloqueadoOtro);
+        if (req.cantidad <= 0 || dispEfectivo < req.cantidad) {
           return {
             ok: false,
             reservacion: null,
-            mensaje: 'Existencia insuficiente para "' + item.nombre + '" (disponible: ' + formatQty(disp) + ' ' + item.unidad + ').'
+            mensaje: bloqueadoOtro > 0
+              ? 'Disponibilidad insuficiente para "' + item.nombre + '" porque otro alumno tiene piezas apartadas temporalmente (disponible ahora: ' + formatQty(dispEfectivo) + ' ' + item.unidad + ').'
+              : 'Existencia insuficiente para "' + item.nombre + '" (disponible: ' + formatQty(dispEfectivo) + ' ' + item.unidad + ').'
           };
         }
       }
@@ -1498,7 +1999,7 @@
           id_detalle: nextId(db.reservacion_materiales, 'id_detalle'),
           id_reservacion: nuevoId,
           id_item: reqItem.id_item,
-          cantidad: round2(reqItem.cantidad)
+          cantidad: toStorageInt(reqItem.cantidad)
         });
       });
 
@@ -1510,6 +2011,7 @@
       });
 
       saveDemoDB(db);
+      await liberarBloqueo(myLockToken);
 
       var enriquecida = enriquecerReservaciones(
         [nuevaRes],
@@ -1535,7 +2037,7 @@
           return {
             nombre: m.nombre,
             tipo: m.tipo,
-            cantidad: round2(m.cantidad),
+            cantidad: toStorageInt(m.cantidad),
             unidad: m.unidad
           };
         })
@@ -1557,8 +2059,9 @@
       var checks = await Promise.all([
         sb.from('usuarios').select('id_usuario, nombre, correo, matricula, activo').eq('id_usuario', idAlumno).limit(1),
         sb.from('horarios_apertura').select('*').eq('dia_semana', diaSemana).eq('activo', true),
-        sb.from('reservaciones').select('id_reservacion, hora_entrada, hora_salida, estado').eq('fecha_uso', fechaUso).eq('estado', 'autorizada'),
-        sb.from('almacen').select('id_item, nombre, tipo, subcategoria, unidad, existencia, stock_maximo, observaciones, activo').eq('activo', true)
+        sb.from('reservaciones').select('id_reservacion, hora_entrada, hora_salida, estado').eq('fecha_uso', fechaUso).in('estado', ['autorizada', 'pendiente']),
+        sb.from('almacen').select('*').eq('activo', true),
+        getBloqueosActivos()
       ]);
 
       var alumnoSupa = checks[0].data && checks[0].data[0];
@@ -1574,14 +2077,29 @@
         return { ok: false, reservacion: null, mensaje: 'El taller no cuenta con horario de apertura activo en esa fecha y franja.' };
       }
 
-      var autorizadasDia = checks[2].data || [];
-      var empalmeSupa = autorizadasDia.some(function (r) {
+      var ocupadasDia = checks[2].data || [];
+      var empalmeSupa = ocupadasDia.some(function (r) {
         return horariosSeEmpalman(r.hora_entrada, r.hora_salida, horaEntrada, horaSalida);
       });
       if (empalmeSupa) {
-        return { ok: false, reservacion: null, mensaje: 'El horario seleccionado ya está ocupado por una reservación autorizada.' };
+        return { ok: false, reservacion: null, mensaje: 'El horario seleccionado ya tiene una reservación registrada o pendiente de aprobación.' };
       }
 
+      var bloqueosSupa = checks[4] || [];
+      var bloqueoHorarioSupa = bloqueosSupa.find(function (b) {
+        return b.token_sesion !== myLockToken &&
+          b.fecha_uso === fechaUso &&
+          horariosSeEmpalman(b.hora_entrada, b.hora_salida, horaEntrada, horaSalida);
+      });
+      if (bloqueoHorarioSupa) {
+        return {
+          ok: false,
+          reservacion: null,
+          mensaje: 'Este horario está siendo completado por otro alumno en este momento.'
+        };
+      }
+
+      var bloqueadosSupa = calcularBloqueosOtros(bloqueosSupa, myLockToken);
       var almacenSupa = checks[3].data || [];
       for (var k = 0; k < materialesReq.length; k += 1) {
         var mReq = materialesReq[k];
@@ -1589,12 +2107,16 @@
         if (!itemSupa) {
           return { ok: false, reservacion: null, mensaje: 'Uno de los materiales seleccionados no está activo en almacén.' };
         }
-        var dispSupa = round2(itemSupa.existencia);
-        if (mReq.cantidad <= 0 || dispSupa < mReq.cantidad) {
+        var dispSupaBase = toStorageInt(itemSupa.existencia);
+        var bloqueadoOtroSupa = bloqueadosSupa[mReq.id_item] || 0;
+        var dispSupaEfectivo = Math.max(0, dispSupaBase - bloqueadoOtroSupa);
+        if (mReq.cantidad <= 0 || dispSupaEfectivo < mReq.cantidad) {
           return {
             ok: false,
             reservacion: null,
-            mensaje: 'Existencia insuficiente para "' + itemSupa.nombre + '" (disponible: ' + formatQty(dispSupa) + ' ' + itemSupa.unidad + ').'
+            mensaje: bloqueadoOtroSupa > 0
+              ? 'Disponibilidad insuficiente para "' + itemSupa.nombre + '" porque otro alumno tiene piezas apartadas temporalmente (disponible ahora: ' + formatQty(dispSupaEfectivo) + ' ' + itemSupa.unidad + ').'
+              : 'Existencia insuficiente para "' + itemSupa.nombre + '" (disponible: ' + formatQty(dispSupaEfectivo) + ' ' + itemSupa.unidad + ').'
           };
         }
       }
@@ -1633,7 +2155,7 @@
           return {
             id_reservacion: creada.id_reservacion,
             id_item: m.id_item,
-            cantidad: round2(m.cantidad)
+            cantidad: toStorageInt(m.cantidad)
           };
         });
         var matInsert = await sb.from('reservacion_materiales').insert(filasMat);
@@ -1648,6 +2170,8 @@
         accion: 'crear_solicitud',
         detalle: 'Solicitud ' + folioSupa + ' creada para ' + fechaUso + ' (' + horaEntrada + '-' + horaSalida + ').'
       });
+
+      await liberarBloqueo(myLockToken);
 
       var enriquecidaSupa = (await cargarReservacionesEnriquecidasSupabase(sb, [creada]))[0];
 
@@ -1667,7 +2191,7 @@
           return {
             nombre: m.nombre,
             tipo: m.tipo,
-            cantidad: round2(m.cantidad),
+            cantidad: toStorageInt(m.cantidad),
             unidad: m.unidad
           };
         })
@@ -1765,7 +2289,7 @@
         detalles.forEach(function (det) {
           var item = db.almacen.find(function (a) { return Number(a.id_item) === Number(det.id_item); });
           if (item) {
-            item.existencia = round2(Number(item.existencia) + Number(det.cantidad));
+            item.existencia = toStorageInt(Number(item.existencia) + Number(det.cantidad));
             item.actualizado_en = ahoraISO;
           }
         });
@@ -1845,7 +2369,7 @@
             await sb
               .from('almacen')
               .update({
-                existencia: round2(Number(itemCur.data.existencia) + Number(mats[i].cantidad)),
+                existencia: toStorageInt(Number(itemCur.data.existencia) + Number(mats[i].cantidad)),
                 actualizado_en: ahora
               })
               .eq('id_item', mats[i].id_item);
@@ -1980,7 +2504,7 @@
 
         for (var i = 0; i < detalles.length; i += 1) {
           var det = detalles[i];
-          var cantDet = round2(det.cantidad);
+          var cantDet = toStorageInt(det.cantidad);
           var item = db.almacen.find(function (a) { return Number(a.id_item) === Number(det.id_item); });
           if (!item || !item.activo) {
             return {
@@ -1989,7 +2513,7 @@
               mensaje: 'No se puede autorizar: un material solicitado ya no está activo en almacén.'
             };
           }
-          var existItem = round2(item.existencia);
+          var existItem = toStorageInt(item.existencia);
           if (existItem < cantDet) {
             return {
               ok: false,
@@ -2002,7 +2526,7 @@
         detalles.forEach(function (detItem) {
           var itemAlm = db.almacen.find(function (a) { return Number(a.id_item) === Number(detItem.id_item); });
           if (itemAlm) {
-            var nuevaExist = round2(Number(itemAlm.existencia) - Number(detItem.cantidad));
+            var nuevaExist = toStorageInt(itemAlm.existencia) - toStorageInt(detItem.cantidad);
             itemAlm.existencia = nuevaExist < 0 ? 0 : nuevaExist;
             itemAlm.actualizado_en = ahoraISO;
           }
@@ -2048,7 +2572,7 @@
           return {
             nombre: m.nombre,
             tipo: m.tipo,
-            cantidad: round2(m.cantidad),
+            cantidad: toStorageInt(m.cantidad),
             unidad: m.unidad
           };
         })
@@ -2139,12 +2663,12 @@
 
           for (var j = 0; j < detSupa.length; j += 1) {
             var dItem = detSupa[j];
-            var cantSupa = round2(dItem.cantidad);
+            var cantSupa = toStorageInt(dItem.cantidad);
             var foundItem = itemsActuales.find(function (a) { return Number(a.id_item) === Number(dItem.id_item); });
             if (!foundItem || !foundItem.activo) {
               return { ok: false, reservacion: null, mensaje: 'Uno de los materiales solicitados ya no está activo en almacén.' };
             }
-            var dispItem = round2(foundItem.existencia);
+            var dispItem = toStorageInt(foundItem.existencia);
             if (dispItem < cantSupa) {
               return {
                 ok: false,
@@ -2157,7 +2681,7 @@
           for (var m = 0; m < detSupa.length; m += 1) {
             var dDesc = detSupa[m];
             var itemDesc = itemsActuales.find(function (a) { return Number(a.id_item) === Number(dDesc.id_item); });
-            var restante = round2(Number(itemDesc.existencia) - Number(dDesc.cantidad));
+            var restante = toStorageInt(itemDesc.existencia) - toStorageInt(dDesc.cantidad);
             var descRes = await sb
               .from('almacen')
               .update({
@@ -2214,7 +2738,7 @@
           return {
             nombre: mat.nombre,
             tipo: mat.tipo,
-            cantidad: round2(mat.cantidad),
+            cantidad: toStorageInt(mat.cantidad),
             unidad: mat.unidad
           };
         })
@@ -2417,7 +2941,7 @@
   }
 
   /**
-   * Crea o actualiza un ítem del almacén (herramienta, consumible o epp) con soporte decimal y campos PIAR.
+   * Crea o actualiza un ítem del almacén (herramienta, consumible o epp) con números enteros estrictos.
    */
   async function guardarItemAlmacen(item) {
     var idItem = item && item.id_item ? Number(item.id_item) : null;
@@ -2425,8 +2949,11 @@
     var tipo = String((item && item.tipo) || '').trim().toLowerCase();
     var subcategoria = normalizarTextoOpcional(item && item.subcategoria, 80);
     var unidad = String((item && item.unidad) || '').trim();
-    var existencia = round2(item && item.existencia);
-    var stockMaximo = normalizarStockMaximo(item && item.stock_maximo);
+    var existencia = parseStrictNonNegInt(item && item.existencia);
+    var hasStockMax = item && item.stock_maximo !== undefined && item.stock_maximo !== null && item.stock_maximo !== '';
+    var stockMaximo = hasStockMax ? parseStrictNonNegInt(item.stock_maximo) : null;
+    var hasDescripcion = Boolean(item && Object.prototype.hasOwnProperty.call(item, 'descripcion'));
+    var descripcion = hasDescripcion ? normalizarTextoOpcional(item.descripcion, 300) : undefined;
     var observaciones = normalizarTextoOpcional(item && item.observaciones, 300);
     var activo = item && item.activo !== undefined ? Boolean(item.activo) : true;
     var idActor = getActorActualId(item && item.id_actor);
@@ -2441,10 +2968,10 @@
       return { ok: false, item: null, mensaje: 'Indica la unidad de medida (ej. pza, kg, par, caja, litro).' };
     }
     if (isNaN(existencia) || existencia < 0) {
-      return { ok: false, item: null, mensaje: 'La existencia debe ser un número mayor o igual a 0.' };
+      return { ok: false, item: null, mensaje: 'La existencia debe ser un número entero mayor o igual a 0.' };
     }
-    if (stockMaximo !== null && (isNaN(stockMaximo) || stockMaximo < 0)) {
-      return { ok: false, item: null, mensaje: 'El stock máximo debe ser un número mayor o igual a 0.' };
+    if (hasStockMax && (isNaN(stockMaximo) || stockMaximo < 0)) {
+      return { ok: false, item: null, mensaje: 'El stock máximo debe ser un número entero mayor o igual a 0.' };
     }
 
     var ahoraISO = new Date().toISOString();
@@ -2464,18 +2991,23 @@
         registro.unidad = unidad;
         registro.existencia = existencia;
         registro.stock_maximo = stockMaximo;
+        if (hasDescripcion) {
+          registro.descripcion = descripcion;
+        }
         registro.observaciones = observaciones;
         registro.activo = activo;
         registro.actualizado_en = ahoraISO;
       } else {
+        var newIdItem = nextId(db.almacen, 'id_item');
         registro = {
-          id_item: nextId(db.almacen, 'id_item'),
+          id_item: newIdItem,
           nombre: nombre,
           tipo: tipo,
           subcategoria: subcategoria,
           unidad: unidad,
           existencia: existencia,
           stock_maximo: stockMaximo,
+          descripcion: hasDescripcion ? descripcion : getDescripcionItem(newIdItem, ''),
           observaciones: observaciones,
           activo: activo,
           actualizado_en: ahoraISO
@@ -2512,10 +3044,21 @@
         activo: activo,
         actualizado_en: ahoraISO
       };
+      if (hasDescripcion) {
+        payload.descripcion = descripcion;
+      }
 
       var resp = idItem
         ? await sb.from('almacen').update(payload).eq('id_item', idItem).select('*').single()
         : await sb.from('almacen').insert(payload).select('*').single();
+
+      if (resp.error && hasDescripcion &&
+          /descripcion/i.test(String(resp.error.message || resp.error.details || ''))) {
+        delete payload.descripcion;
+        resp = idItem
+          ? await sb.from('almacen').update(payload).eq('id_item', idItem).select('*').single()
+          : await sb.from('almacen').insert(payload).select('*').single();
+      }
 
       if (resp.error) {
         throw resp.error;
@@ -2545,15 +3088,15 @@
   }
 
   /**
-   * Ajusta la existencia de un artículo del almacén validando >= 0 (soporta decimales).
+   * Ajusta la existencia de un artículo del almacén validando entero >= 0.
    */
   async function ajustarExistencia(idItem, nuevaExistencia) {
     var id = Number(idItem);
-    var cantidad = round2(nuevaExistencia);
+    var cantidad = parseStrictNonNegInt(nuevaExistencia);
     var idActor = getActorActualId();
 
     if (isNaN(cantidad) || cantidad < 0) {
-      return { ok: false, item: null, mensaje: 'La existencia debe ser un número mayor o igual a 0.' };
+      return { ok: false, item: null, mensaje: 'La existencia debe ser un número entero mayor o igual a 0.' };
     }
     var ahoraISO = new Date().toISOString();
 
@@ -2564,7 +3107,7 @@
         return { ok: false, item: null, mensaje: 'No se encontró el artículo en el almacén.' };
       }
 
-      var anterior = round2(item.existencia);
+      var anterior = toStorageInt(item.existencia);
       item.existencia = cantidad;
       item.actualizado_en = ahoraISO;
 
@@ -3034,6 +3577,11 @@
     getHorariosApertura: getHorariosApertura,
     getReservacionesPorFecha: getReservacionesPorFecha,
     getAlmacen: getAlmacen,
+    getSessionLockToken: getSessionLockToken,
+    getBloqueosActivos: getBloqueosActivos,
+    adquirirORenovarBloqueo: adquirirORenovarBloqueo,
+    liberarBloqueo: liberarBloqueo,
+    liberarBloqueoSync: liberarBloqueoSync,
     crearSolicitud: crearSolicitud,
     getMisSolicitudes: getMisSolicitudes,
     cancelarSolicitud: cancelarSolicitud,

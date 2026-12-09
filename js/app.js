@@ -19,6 +19,17 @@
     cancelada: 'Cancelada'
   };
   var REGLAMENTO_ACCEPTANCE_MESSAGE = 'Debes aceptar los términos del Reglamento del Laboratorio de Ingenierías para continuar.';
+  var RANDOM_NOMBRE_PLACEHOLDERS = [
+    'Illari Quispe Ruiz',
+    'Elizabeth Caledonia Ashe',
+    'Lúcio Correia dos Santos',
+    'Gabriel Reyes',
+    'Niran Pruksamanee',
+    'Vaira Singhania'
+  ];
+  var SOFT_LOCK_HEARTBEAT_MS = 60000;
+  var SOFT_LOCK_POLL_MS = 15000;
+  var SOFT_LOCK_DEBOUNCE_MS = 400;
 
   function pad2(n) {
     return String(n).padStart(2, '0');
@@ -125,17 +136,22 @@
       .replace(/'/g, '&#39;');
   }
 
-  function round2(value) {
+  function toInt(value) {
     var num = Number(value);
-    if (!isFinite(num)) {
+    if (!isFinite(num) || isNaN(num)) {
       return 0;
     }
-    return Math.round(num * 100) / 100;
+    if (num <= 0) {
+      return 0;
+    }
+    if (num < 1) {
+      return 1;
+    }
+    return Math.floor(num);
   }
 
   function formatQty(value) {
-    var num = round2(value);
-    return Number.isInteger(num) ? String(num) : String(num);
+    return String(toInt(value));
   }
 
   function getTypeMeta(tipo) {
@@ -153,36 +169,45 @@
     return String(value || '').trim().toLowerCase();
   }
 
-  function parseObservation(raw) {
-    var full = String(raw || '').trim();
-    if (!full) {
-      return null;
+  function getItemDescription(item) {
+    var raw = item && typeof item.descripcion === 'string' ? item.descripcion.trim() : '';
+    if (raw) {
+      return raw;
     }
-    var match = /^\[(ATENCI[ÓO]N|STOCK BAJO|AGOTADO)\]\s*(.*)$/i.exec(full);
-    if (!match) {
-      return {
-        full: full,
-        badgeText: '',
-        badgeClass: '',
-        text: full
-      };
+    if (window.TallerDataUtils && typeof window.TallerDataUtils.getDescripcionItem === 'function') {
+      return window.TallerDataUtils.getDescripcionItem(item && item.id_item, '');
     }
-    var tag = match[1].toUpperCase();
-    var badgeClass = 'obs-badge-atencion';
-    var badgeText = 'ATENCIÓN';
-    if (tag === 'STOCK BAJO') {
-      badgeClass = 'obs-badge-stock-bajo';
-      badgeText = 'STOCK BAJO';
-    } else if (tag === 'AGOTADO') {
-      badgeClass = 'obs-badge-agotado';
-      badgeText = 'AGOTADO';
+    return '';
+  }
+
+  function isLowStockItem(item, effectiveStock, maxStock) {
+    if (effectiveStock <= 0) {
+      return false;
     }
-    return {
-      full: full,
-      badgeText: badgeText,
-      badgeClass: badgeClass,
-      text: (match[2] || '').trim()
-    };
+    var obs = String((item && item.observaciones) || '').trim();
+    if (/^\[STOCK BAJO\]/i.test(obs)) {
+      return true;
+    }
+    if (effectiveStock <= 2) {
+      return true;
+    }
+    if (maxStock && maxStock > 0 && (effectiveStock / maxStock) <= 0.25) {
+      return true;
+    }
+    return false;
+  }
+
+  function generateRandomMatriculaPlaceholder() {
+    var num;
+    do {
+      num = 100000 + Math.floor(Math.random() * 900000);
+    } while (num === 188768);
+    return 'Ej. ' + String(num);
+  }
+
+  function generateRandomNombrePlaceholder() {
+    var idx = Math.floor(Math.random() * RANDOM_NOMBRE_PLACEHOLDERS.length);
+    return 'Ej. ' + RANDOM_NOMBRE_PLACEHOLDERS[idx];
   }
 
   function normalizeMaterialInfo(item) {
@@ -193,7 +218,7 @@
       tipo: item.tipo || nested.tipo || '',
       subcategoria: item.subcategoria || nested.subcategoria || '',
       unidad: item.unidad || nested.unidad || 'pza',
-      cantidad: round2(item.cantidad || 0)
+      cantidad: toInt(item.cantidad || 0)
     };
   }
 
@@ -220,6 +245,13 @@
       selectedSlot: null, // { id_horario, hora_apertura, hora_cierre, label }
       horariosCache: [],
       reservacionesDia: [],
+      bloqueosFecha: [],
+      bloqueosGlobales: [],
+      lockToken: typeof api.getSessionLockToken === 'function' ? api.getSessionLockToken() : '',
+      activeLock: false,
+      heartbeatTimer: null,
+      pollLocksTimer: null,
+      materialsSyncTimer: null,
       almacen: [],
       categoryFilter: 'todos',
       materialsExpanded: false,
@@ -255,6 +287,13 @@
       loginSubmit: document.getElementById('login-submit'),
       reglamentoAcceptance: document.getElementById('reglamento-acceptance'),
       reglamentoAcceptanceLabel: document.getElementById('reglamento-acceptance-label'),
+      openReglamentoBtn: document.getElementById('open-reglamento-btn'),
+      reglamentoModal: document.getElementById('reglamento-modal'),
+      closeReglamentoModal: document.getElementById('close-reglamento-modal'),
+      closeReglamentoFooter: document.getElementById('close-reglamento-footer'),
+      acceptReglamentoBtn: document.getElementById('accept-reglamento-btn'),
+      softLockBanner: document.getElementById('soft-lock-banner'),
+      softLockBannerText: document.getElementById('soft-lock-banner-text'),
 
       requestDate: document.getElementById('request-date'),
       scheduleDayLabel: document.getElementById('schedule-day-label'),
@@ -401,6 +440,175 @@
       syncLoginSubmitState();
     }
 
+    function applyRandomLoginPlaceholders() {
+      if (el.nombre) {
+        el.nombre.placeholder = generateRandomNombrePlaceholder();
+      }
+      if (el.matricula) {
+        el.matricula.placeholder = generateRandomMatriculaPlaceholder();
+      }
+    }
+
+    function openReglamentoModal() {
+      if (!el.reglamentoModal) {
+        return;
+      }
+      el.reglamentoModal.classList.add('is-open');
+    }
+
+    function closeReglamentoModal() {
+      if (!el.reglamentoModal) {
+        return;
+      }
+      el.reglamentoModal.classList.remove('is-open');
+    }
+
+    function updateSoftLockBanner() {
+      if (!el.softLockBanner || !el.softLockBannerText) {
+        return;
+      }
+      var visible = Boolean(
+        state.activeLock &&
+        state.selectedSlot &&
+        state.date &&
+        state.currentStep >= 2 &&
+        state.currentStep <= 4 &&
+        !state.confirmed
+      );
+      el.softLockBanner.hidden = !visible;
+      if (visible) {
+        el.softLockBannerText.textContent =
+          'Apartado temporal activo para el ' + formatDateLong(state.date) +
+          ' (' + state.selectedSlot.label + ') mientras completas tu solicitud.';
+      }
+    }
+
+    function stopHeartbeatTimer() {
+      if (state.heartbeatTimer) {
+        window.clearInterval(state.heartbeatTimer);
+        state.heartbeatTimer = null;
+      }
+    }
+
+    function stopPollLocksTimer() {
+      if (state.pollLocksTimer) {
+        window.clearInterval(state.pollLocksTimer);
+        state.pollLocksTimer = null;
+      }
+    }
+
+    function clearMaterialsSyncTimer() {
+      if (state.materialsSyncTimer) {
+        window.clearTimeout(state.materialsSyncTimer);
+        state.materialsSyncTimer = null;
+      }
+    }
+
+    function buildSelectedMaterialsLockPayload() {
+      var list = [];
+      Object.keys(state.quantities).forEach(function (idKey) {
+        var qty = toInt(state.quantities[idKey] || 0);
+        if (qty > 0) {
+          list.push({ id_item: Number(idKey), cantidad: qty });
+        }
+      });
+      return list;
+    }
+
+    function ensureHeartbeatTimer() {
+      if (state.heartbeatTimer || !state.activeLock || state.confirmed) {
+        return;
+      }
+      state.heartbeatTimer = window.setInterval(function () {
+        if (!state.session || !state.selectedSlot || state.confirmed || state.currentStep < 2) {
+          stopHeartbeatTimer();
+          return;
+        }
+        syncSoftLock({ showConflictToast: false });
+      }, SOFT_LOCK_HEARTBEAT_MS);
+    }
+
+    function ensurePollLocksTimer() {
+      if (state.pollLocksTimer) {
+        return;
+      }
+      state.pollLocksTimer = window.setInterval(function () {
+        if (!state.session || state.confirmed) {
+          return;
+        }
+        if (state.currentStep === 2) {
+          loadAndRenderSlots(true);
+        } else if (state.currentStep === 3) {
+          loadAndRenderMaterials(true);
+        }
+      }, SOFT_LOCK_POLL_MS);
+    }
+
+    async function syncSoftLock(options) {
+      var opts = options || {};
+      if (!state.session || !state.session.usuario || !state.selectedSlot || !state.date || state.confirmed) {
+        return { ok: false, skipped: true };
+      }
+      if (typeof api.adquirirORenovarBloqueo !== 'function') {
+        return { ok: true, degradado: true };
+      }
+
+      var res = await api.adquirirORenovarBloqueo({
+        token_sesion: state.lockToken,
+        id_usuario: state.session.usuario.id_usuario,
+        fecha_uso: state.date,
+        hora_entrada: state.selectedSlot.hora_apertura,
+        hora_salida: state.selectedSlot.hora_cierre,
+        materiales: buildSelectedMaterialsLockPayload()
+      });
+
+      if (res && res.conflictoHorario) {
+        state.activeLock = false;
+        state.selectedSlot = null;
+        stopHeartbeatTimer();
+        updateSoftLockBanner();
+        if (opts.showConflictToast !== false) {
+          showToast(res.mensaje || 'Este horario está en proceso de reserva por otro alumno.', 'warning');
+          setMessage(el.scheduleMessage, res.mensaje || 'Este horario está en proceso de reserva por otro alumno.', true);
+        }
+        if (state.currentStep === 2) {
+          await loadAndRenderSlots(true);
+        } else if (state.currentStep >= 3) {
+          showStep(2);
+        }
+        return res;
+      }
+
+      state.activeLock = !(res && res.degradado);
+      updateSoftLockBanner();
+      if (state.activeLock) {
+        ensureHeartbeatTimer();
+      }
+      return res || { ok: true };
+    }
+
+    function scheduleMaterialsSync() {
+      clearMaterialsSyncTimer();
+      if (!state.session || !state.selectedSlot || state.confirmed) {
+        return;
+      }
+      state.materialsSyncTimer = window.setTimeout(function () {
+        state.materialsSyncTimer = null;
+        syncSoftLock({ showConflictToast: false });
+      }, SOFT_LOCK_DEBOUNCE_MS);
+    }
+
+    function releaseCurrentLock() {
+      clearMaterialsSyncTimer();
+      stopHeartbeatTimer();
+      var hadLock = Boolean(state.activeLock);
+      state.activeLock = false;
+      updateSoftLockBanner();
+      if (hadLock && typeof api.liberarBloqueo === 'function') {
+        api.liberarBloqueo(state.lockToken);
+      }
+    }
+
     function setEppInfoPopover(isOpen) {
       if (!el.eppInfoButton || !el.eppInfoPopover) {
         return;
@@ -480,6 +688,7 @@
     }
 
     function resetDraftState() {
+      releaseCurrentLock();
       state.selectedSlot = null;
       state.quantities = {};
       state.confirmed = false;
@@ -497,12 +706,16 @@
       el.confirmationSuccess.hidden = true;
       el.confirmationActions.hidden = false;
       setButtonLoading(el.confirmRequest, false, '', 'Confirmar y enviar solicitud');
+      updateSoftLockBanner();
     }
 
     function handleLogout(reasonMessage, isExpired) {
+      releaseCurrentLock();
+      stopPollLocksTimer();
       auth.cerrarSesion();
       state.session = null;
       closeMyRequestsModal();
+      closeReglamentoModal();
       resetDraftState();
       if (el.nombre) {
         el.nombre.value = '';
@@ -513,6 +726,7 @@
       if (el.matricula) {
         el.matricula.value = '';
       }
+      applyRandomLoginPlaceholders();
       resetReglamentoAcceptance();
       updateHeaderSession();
       showStep(1);
@@ -569,6 +783,10 @@
       if (step > 1 && !state.session) {
         step = 1;
       }
+      if (step === 1) {
+        releaseCurrentLock();
+        stopPollLocksTimer();
+      }
       if (step !== 3) {
         setEppInfoPopover(false);
       }
@@ -591,10 +809,14 @@
         }
       });
 
+      updateSoftLockBanner();
+
       if (step === 2) {
-        loadAndRenderSlots();
+        ensurePollLocksTimer();
+        loadAndRenderSlots(false);
       } else if (step === 3) {
-        loadAndRenderMaterials();
+        ensurePollLocksTimer();
+        loadAndRenderMaterials(false);
       } else if (step === 4) {
         renderSummary();
       }
@@ -673,7 +895,7 @@
         : /^\d{6}$/.test(matricula);
 
       if (!matriculaValid) {
-        setMessage(el.loginMessage, 'Ingresa tu clave de exactamente 6 dígitos numéricos (ej. 188768).', true);
+        setMessage(el.loginMessage, 'Ingresa tu clave de exactamente 6 dígitos numéricos.', true);
         if (el.matricula) {
           el.matricula.focus();
         }
@@ -744,7 +966,7 @@
       return /^\d{4}-\d{2}-\d{2}$/.test(dateISO) && dateISO >= getLocalDateISO();
     }
 
-    async function loadAndRenderSlots() {
+    async function loadAndRenderSlots(silent) {
       var todayISO = getLocalDateISO();
       el.requestDate.min = todayISO;
 
@@ -757,20 +979,30 @@
 
       var dayNum = getDayOfWeekISO(state.date);
       el.scheduleDayLabel.textContent = 'Horarios para ' + (DIAS_SEMANA[dayNum] || '') + ' (' + formatDateLong(state.date) + ')';
-      el.slotsList.innerHTML = '<p class="empty-results">Consultando disponibilidad de horarios...</p>';
+      if (!silent) {
+        el.slotsList.innerHTML = '<p class="empty-results">Consultando disponibilidad de horarios...</p>';
+      }
 
       try {
-        var results = await withLoader(function () {
-          return Promise.all([
+        var task = function () {
+          var promises = [
             api.getHorariosApertura(),
             api.getReservacionesPorFecha(state.date)
-          ]);
-        }, 'Consultando horarios...');
+          ];
+          if (typeof api.getBloqueosActivos === 'function') {
+            promises.push(api.getBloqueosActivos(state.date));
+          }
+          return Promise.all(promises);
+        };
+        var results = silent ? await task() : await withLoader(task, 'Consultando horarios...');
         state.horariosCache = Array.isArray(results[0]) ? results[0] : [];
         state.reservacionesDia = Array.isArray(results[1]) ? results[1] : [];
+        state.bloqueosFecha = Array.isArray(results[2]) ? results[2] : [];
         renderSlots();
       } catch (err) {
-        el.slotsList.innerHTML = '<div class="closed-day-box"><strong>Error al cargar horarios</strong>' + escapeHtml(err.message || 'Intenta nuevamente en unos segundos.') + '</div>';
+        if (!silent) {
+          el.slotsList.innerHTML = '<div class="closed-day-box"><strong>Error al cargar horarios</strong>' + escapeHtml(err.message || 'Intenta nuevamente en unos segundos.') + '</div>';
+        }
       }
     }
 
@@ -815,16 +1047,23 @@
           return res.estado === 'autorizada';
         });
 
-        var ownPending = !isOccupied && overlapping.some(function (res) {
+        var lockedByOther = !isOccupied && state.bloqueosFecha.some(function (lock) {
+          return lock &&
+            lock.token_sesion !== state.lockToken &&
+            timesOverlap(start, end, lock.hora_entrada, lock.hora_salida);
+        });
+
+        var ownPending = !isOccupied && !lockedByOther && overlapping.some(function (res) {
           return res.estado === 'pendiente' && currentUserId && Number(res.id_alumno) === currentUserId;
         });
 
-        var otherPending = !isOccupied && !ownPending && overlapping.some(function (res) {
+        var otherPending = !isOccupied && !lockedByOther && !ownPending && overlapping.some(function (res) {
           return res.estado === 'pendiente';
         });
 
         var isSelected = Boolean(
           !isOccupied &&
+          !lockedByOther &&
           state.selectedSlot &&
           state.selectedSlot.hora_apertura === start &&
           state.selectedSlot.hora_cierre === end
@@ -850,6 +1089,11 @@
           btn.classList.add('is-occupied');
           btn.setAttribute('aria-label', label + ', ocupado');
           statusSpan.textContent = 'Ocupado';
+        } else if (lockedByOther) {
+          btn.disabled = true;
+          btn.classList.add('is-locked');
+          btn.setAttribute('aria-label', label + ', en proceso de reserva');
+          statusSpan.textContent = 'En proceso de reserva';
         } else {
           if (ownPending) {
             btn.classList.add('is-pending');
@@ -872,6 +1116,7 @@
             };
             setMessage(el.scheduleMessage, '', false);
             renderSlots();
+            syncSoftLock({ showConflictToast: true });
           });
         }
 
@@ -881,6 +1126,9 @@
       });
 
       if (!selectedStillValid) {
+        if (state.selectedSlot) {
+          releaseCurrentLock();
+        }
         state.selectedSlot = null;
       }
 
@@ -888,46 +1136,88 @@
         ? 'Horario seleccionado: ' + state.selectedSlot.label
         : 'Selecciona un horario disponible';
       el.selectedSlot.classList.toggle('is-selected', Boolean(state.selectedSlot));
+      updateSoftLockBanner();
     }
 
     /* ----------------------------------------------------------
        PASO 3: HERRAMIENTAS Y CONSUMIBLES (ALMACÉN EN VIVO)
        ---------------------------------------------------------- */
 
-    async function loadAndRenderMaterials() {
-      el.materialsList.innerHTML = '<p class="empty-results">Cargando existencia actual del almacén...</p>';
+    function getLockedByOthersMap() {
+      var lockedMap = {};
+      (state.bloqueosGlobales || []).forEach(function (lock) {
+        if (!lock || lock.token_sesion === state.lockToken) {
+          return;
+        }
+        (lock.materiales || []).forEach(function (mat) {
+          var idItem = Number(mat && mat.id_item);
+          var qty = toInt(mat && mat.cantidad);
+          if (!isNaN(idItem) && idItem > 0 && qty > 0) {
+            lockedMap[idItem] = (lockedMap[idItem] || 0) + qty;
+          }
+        });
+      });
+      return lockedMap;
+    }
+
+    async function loadAndRenderMaterials(silent) {
+      if (!silent) {
+        el.materialsList.innerHTML = '<p class="empty-results">Cargando existencia actual del almacén...</p>';
+      }
 
       try {
-        var items = await withLoader(function () {
-          return api.getAlmacen(false);
-        }, 'Cargando almacén...');
-        state.almacen = Array.isArray(items) ? items : [];
+        var task = function () {
+          var promises = [api.getAlmacen(false)];
+          if (typeof api.getBloqueosActivos === 'function') {
+            promises.push(api.getBloqueosActivos());
+          }
+          return Promise.all(promises);
+        };
+        var results = silent ? await task() : await withLoader(task, 'Cargando almacén...');
+        var items = Array.isArray(results[0]) ? results[0] : [];
+        state.almacen = items;
+        state.bloqueosGlobales = Array.isArray(results[1]) ? results[1] : [];
 
-        // Ajustar cantidades ya seleccionadas a la existencia real en vivo
+        // Ajustar cantidades ya seleccionadas a la existencia efectiva real (stock entero - apartados de otros)
+        var lockedMap = getLockedByOthersMap();
         var validIds = {};
         state.almacen.forEach(function (item) {
-          validIds[item.id_item] = round2(item.existencia);
+          var baseStock = toInt(item.existencia);
+          var locked = lockedMap[item.id_item] || 0;
+          validIds[item.id_item] = Math.max(0, baseStock - locked);
         });
 
+        var clamped = false;
         Object.keys(state.quantities).forEach(function (idKey) {
           var maxStock = validIds[idKey];
+          var curQty = toInt(state.quantities[idKey]);
           if (typeof maxStock !== 'number' || maxStock <= 0) {
             delete state.quantities[idKey];
-          } else if (round2(state.quantities[idKey]) > maxStock) {
+            clamped = true;
+          } else if (curQty > maxStock) {
             state.quantities[idKey] = maxStock;
+            clamped = true;
+          } else {
+            state.quantities[idKey] = curQty;
           }
         });
 
+        if (clamped && state.activeLock) {
+          scheduleMaterialsSync();
+        }
+
         renderMaterials();
       } catch (err) {
-        el.materialsList.innerHTML = '<p class="empty-results">Error al cargar el almacén: ' + escapeHtml(err.message || err) + '</p>';
+        if (!silent) {
+          el.materialsList.innerHTML = '<p class="empty-results">Error al cargar el almacén: ' + escapeHtml(err.message || err) + '</p>';
+        }
       }
     }
 
     function getSelectedMaterials() {
       return state.almacen
         .filter(function (item) {
-          return round2(state.quantities[item.id_item] || 0) > 0;
+          return toInt(state.quantities[item.id_item] || 0) > 0;
         })
         .map(function (item) {
           return {
@@ -936,16 +1226,16 @@
             tipo: item.tipo,
             subcategoria: item.subcategoria || '',
             unidad: item.unidad || 'pza',
-            cantidad: round2(state.quantities[item.id_item])
+            cantidad: toInt(state.quantities[item.id_item])
           };
         });
     }
 
     function updateMaterialsCount() {
       var selected = getSelectedMaterials();
-      var totalUnits = round2(selected.reduce(function (acc, item) {
-        return acc + item.cantidad;
-      }, 0));
+      var totalUnits = selected.reduce(function (acc, item) {
+        return acc + toInt(item.cantidad);
+      }, 0);
 
       if (!selected.length) {
         el.materialsCount.textContent = 'Sin herramientas ni consumibles seleccionados';
@@ -962,17 +1252,12 @@
       }
     }
 
-    function getQuantityStep(maxStock) {
-      return maxStock > 0 && maxStock < 1 ? 0.5 : 1;
-    }
-
-    function changeQuantity(item, direction) {
-      var maxStock = round2(item.existencia);
-      var current = round2(state.quantities[item.id_item] || 0);
-      var step = getQuantityStep(maxStock);
+    function changeQuantity(item, direction, effectiveStock) {
+      var maxStock = toInt(effectiveStock);
+      var current = toInt(state.quantities[item.id_item] || 0);
       var next = direction > 0
-        ? Math.min(maxStock, round2(current + step))
-        : Math.max(0, round2(current - step));
+        ? Math.min(maxStock, current + 1)
+        : Math.max(0, current - 1);
 
       if (next <= 0) {
         delete state.quantities[item.id_item];
@@ -980,6 +1265,7 @@
         state.quantities[item.id_item] = next;
       }
       renderMaterials();
+      scheduleMaterialsSync();
     }
 
     var mobileMaterialsMQ = typeof window.matchMedia === 'function'
@@ -1012,12 +1298,14 @@
 
     function renderMaterials() {
       var query = (el.materialSearch.value || '').trim().toLowerCase();
+      var lockedMap = getLockedByOthersMap();
       var filtered = state.almacen.filter(function (item) {
         var matchesCategory = state.categoryFilter === 'todos' || item.tipo === state.categoryFilter;
+        var shortDesc = getItemDescription(item);
         var matchesQuery = !query ||
           String(item.nombre || '').toLowerCase().indexOf(query) !== -1 ||
           String(item.subcategoria || '').toLowerCase().indexOf(query) !== -1 ||
-          String(item.observaciones || '').toLowerCase().indexOf(query) !== -1;
+          String(shortDesc || '').toLowerCase().indexOf(query) !== -1;
         return matchesCategory && matchesQuery;
       });
 
@@ -1038,18 +1326,22 @@
       updateMaterialsExpandControl(filtered.length, limit);
 
       visibleItems.forEach(function (item) {
-        var stock = round2(item.existencia);
-        var maxStock = item.stock_maximo != null && Number(item.stock_maximo) > 0 ? round2(item.stock_maximo) : null;
-        var isOut = stock <= 0;
-        var qty = round2(state.quantities[item.id_item] || 0);
+        var baseStock = toInt(item.existencia);
+        var lockedByOthers = lockedMap[item.id_item] || 0;
+        var effectiveStock = Math.max(0, baseStock - lockedByOthers);
+        var maxStock = item.stock_maximo != null && Number(item.stock_maximo) > 0 ? toInt(item.stock_maximo) : null;
+        var isOut = baseStock <= 0;
+        var isTempLocked = !isOut && effectiveStock <= 0;
+        var isLowStock = !isOut && !isTempLocked && isLowStockItem(item, effectiveStock, maxStock);
+        var qty = Math.min(toInt(state.quantities[item.id_item] || 0), effectiveStock);
         var typeMeta = getTypeMeta(item.tipo);
-        var obsInfo = parseObservation(item.observaciones);
+        var shortDesc = getItemDescription(item);
         var unit = item.unidad || 'pza';
         var subcategory = String(item.subcategoria || '').trim();
 
         var card = document.createElement('article');
         card.className = 'material-card';
-        if (isOut) {
+        if (isOut || isTempLocked) {
           card.classList.add('is-agotado');
         }
         if (qty > 0) {
@@ -1079,41 +1371,48 @@
           outBadge.className = 'badge badge-agotado';
           outBadge.textContent = 'Agotado';
           meta.appendChild(outBadge);
+        } else if (isTempLocked) {
+          var lockBadge = document.createElement('span');
+          lockBadge.className = 'badge badge-temp-lock';
+          lockBadge.textContent = 'Apartado temporalmente';
+          meta.appendChild(lockBadge);
+        } else if (isLowStock) {
+          var lowBadge = document.createElement('span');
+          lowBadge.className = 'badge badge-bajo-stock';
+          lowBadge.textContent = 'Bajo stock';
+          meta.appendChild(lowBadge);
         }
 
         var title = document.createElement('h3');
         title.textContent = item.nombre;
 
         var stockText = document.createElement('p');
-        stockText.className = 'material-stock' + (isOut ? ' stock-empty' : '');
+        stockText.className = 'material-stock' + (isOut ? ' stock-empty' : isTempLocked ? ' stock-temp-locked' : '');
         if (isOut) {
           stockText.textContent = maxStock
             ? 'Sin existencia disponible (0 / ' + formatQty(maxStock) + ' ' + unit + ')'
             : 'Sin existencia disponible (0 ' + unit + ')';
+        } else if (isTempLocked) {
+          stockText.textContent = 'Apartado temporalmente por otro alumno';
+        } else if (lockedByOthers > 0) {
+          stockText.textContent =
+            'Existencia disponible: ' + formatQty(effectiveStock) + ' ' + unit +
+            ' (' + formatQty(lockedByOthers) + ' en proceso por otro alumno)';
         } else if (maxStock) {
-          stockText.textContent = 'Existencia: ' + formatQty(stock) + ' / ' + formatQty(maxStock) + ' ' + unit;
+          stockText.textContent = 'Existencia: ' + formatQty(effectiveStock) + ' / ' + formatQty(maxStock) + ' ' + unit;
         } else {
-          stockText.textContent = 'Existencia disponible: ' + formatQty(stock) + ' ' + unit;
+          stockText.textContent = 'Existencia disponible: ' + formatQty(effectiveStock) + ' ' + unit;
         }
 
         details.appendChild(meta);
         details.appendChild(title);
         details.appendChild(stockText);
 
-        if (obsInfo) {
-          var obsEl = document.createElement('p');
-          obsEl.className = 'material-obs';
-          obsEl.title = obsInfo.full;
-          if (obsInfo.badgeText) {
-            var obsBadge = document.createElement('span');
-            obsBadge.className = 'obs-badge ' + obsInfo.badgeClass;
-            obsBadge.textContent = obsInfo.badgeText;
-            obsEl.appendChild(obsBadge);
-          }
-          if (obsInfo.text) {
-            obsEl.appendChild(document.createTextNode(obsInfo.text));
-          }
-          details.appendChild(obsEl);
+        if (shortDesc) {
+          var descEl = document.createElement('p');
+          descEl.className = 'material-desc';
+          descEl.textContent = shortDesc;
+          details.appendChild(descEl);
         }
 
         var control = document.createElement('div');
@@ -1124,9 +1423,9 @@
         minusBtn.type = 'button';
         minusBtn.textContent = '−';
         minusBtn.setAttribute('aria-label', 'Disminuir cantidad de ' + item.nombre);
-        minusBtn.disabled = isOut || qty <= 0;
+        minusBtn.disabled = isOut || isTempLocked || qty <= 0;
         minusBtn.addEventListener('click', function () {
-          changeQuantity(item, -1);
+          changeQuantity(item, -1, effectiveStock);
         });
 
         var qtySpan = document.createElement('span');
@@ -1136,10 +1435,17 @@
         var plusBtn = document.createElement('button');
         plusBtn.type = 'button';
         plusBtn.textContent = '+';
-        plusBtn.setAttribute('aria-label', isOut ? item.nombre + ', agotado' : 'Aumentar cantidad de ' + item.nombre);
-        plusBtn.disabled = isOut || qty >= stock;
+        plusBtn.setAttribute(
+          'aria-label',
+          isOut
+            ? item.nombre + ', agotado'
+            : isTempLocked
+              ? item.nombre + ', apartado temporalmente por otro alumno'
+              : 'Aumentar cantidad de ' + item.nombre
+        );
+        plusBtn.disabled = isOut || isTempLocked || qty >= effectiveStock;
         plusBtn.addEventListener('click', function () {
-          changeQuantity(item, 1);
+          changeQuantity(item, 1, effectiveStock);
         });
 
         control.appendChild(minusBtn);
@@ -1216,10 +1522,11 @@
         fecha_uso: state.date,
         hora_entrada: state.selectedSlot.hora_apertura,
         hora_salida: state.selectedSlot.hora_cierre,
+        token_sesion: state.lockToken,
         materiales: getSelectedMaterials().map(function (m) {
           return {
             id_item: m.id_item,
-            cantidad: m.cantidad
+            cantidad: toInt(m.cantidad)
           };
         })
       };
@@ -1238,7 +1545,12 @@
           return;
         }
 
+        clearMaterialsSyncTimer();
+        stopHeartbeatTimer();
+        stopPollLocksTimer();
+        state.activeLock = false;
         state.confirmed = true;
+        updateSoftLockBanner();
         el.successFolio.textContent = res.reservacion.folio || 'SIN FOLIO';
         el.successExtraNote.textContent =
           'Fecha solicitada: ' + capitalize(formatDateLong(state.date)) +
@@ -1550,6 +1862,41 @@
       });
     });
 
+    if (el.openReglamentoBtn) {
+      el.openReglamentoBtn.addEventListener('click', function (event) {
+        event.preventDefault();
+        event.stopPropagation();
+        openReglamentoModal();
+      });
+    }
+
+    if (el.closeReglamentoModal) {
+      el.closeReglamentoModal.addEventListener('click', closeReglamentoModal);
+    }
+    if (el.closeReglamentoFooter) {
+      el.closeReglamentoFooter.addEventListener('click', closeReglamentoModal);
+    }
+    if (el.reglamentoModal) {
+      el.reglamentoModal.addEventListener('click', function (event) {
+        if (event.target === el.reglamentoModal) {
+          closeReglamentoModal();
+        }
+      });
+    }
+    if (el.acceptReglamentoBtn) {
+      el.acceptReglamentoBtn.addEventListener('click', function () {
+        if (el.reglamentoAcceptance) {
+          el.reglamentoAcceptance.checked = true;
+          try {
+            el.reglamentoAcceptance.dispatchEvent(new Event('change', { bubbles: true }));
+          } catch (e) {
+            syncLoginSubmitState();
+          }
+        }
+        closeReglamentoModal();
+      });
+    }
+
     if (el.eppInfoButton && el.eppInfoPopover && el.eppFilterCapsule) {
       el.eppInfoButton.addEventListener('click', function (event) {
         event.stopPropagation();
@@ -1589,6 +1936,9 @@
     document.addEventListener('keydown', function (event) {
       if (event.key === 'Escape') {
         setEppInfoPopover(false);
+        if (el.reglamentoModal && el.reglamentoModal.classList.contains('is-open')) {
+          closeReglamentoModal();
+        }
         if (el.myRequestsModal.classList.contains('is-open')) {
           closeMyRequestsModal();
         }
@@ -1597,6 +1947,7 @@
 
     el.requestDate.addEventListener('change', function () {
       var val = el.requestDate.value;
+      releaseCurrentLock();
       state.selectedSlot = null;
       if (!isValidFutureOrTodayDate(val)) {
         state.date = '';
@@ -1608,10 +1959,10 @@
       }
       state.date = val;
       setMessage(el.scheduleMessage, '', false);
-      loadAndRenderSlots();
+      loadAndRenderSlots(false);
     });
 
-    el.scheduleNext.addEventListener('click', function () {
+    el.scheduleNext.addEventListener('click', async function () {
       if (!isValidFutureOrTodayDate(state.date)) {
         setMessage(el.scheduleMessage, 'Selecciona una fecha válida a partir de hoy.', true);
         return;
@@ -1621,6 +1972,10 @@
         return;
       }
       setMessage(el.scheduleMessage, '', false);
+      var lockRes = await syncSoftLock({ showConflictToast: true });
+      if (lockRes && lockRes.conflictoHorario) {
+        return;
+      }
       showStep(3);
     });
 
@@ -1663,10 +2018,17 @@
     el.btnClearMaterials.addEventListener('click', function () {
       state.quantities = {};
       renderMaterials();
+      scheduleMaterialsSync();
     });
 
     el.materialsNext.addEventListener('click', function () {
-      showStep(4);
+      clearMaterialsSyncTimer();
+      syncSoftLock({ showConflictToast: true }).then(function (lockRes) {
+        if (lockRes && lockRes.conflictoHorario) {
+          return;
+        }
+        showStep(4);
+      });
     });
 
     document.querySelectorAll('[data-back-step]').forEach(function (btn) {
@@ -1686,11 +2048,33 @@
       showStep(2);
     });
 
+    window.addEventListener('storage', function (event) {
+      if (!state.session || state.confirmed) {
+        return;
+      }
+      if (event.key === 'une_taller_bloqueos_v1' || event.key === 'une_taller_db_v1') {
+        if (state.currentStep === 2) {
+          loadAndRenderSlots(true);
+        } else if (state.currentStep === 3) {
+          loadAndRenderMaterials(true);
+        }
+      }
+    });
+
+    var handlePageUnloadLockRelease = function () {
+      if (state.activeLock && typeof api.liberarBloqueoSync === 'function') {
+        api.liberarBloqueoSync(state.lockToken);
+      }
+    };
+    window.addEventListener('pagehide', handlePageUnloadLockRelease);
+    window.addEventListener('beforeunload', handlePageUnloadLockRelease);
+
     /* ----------------------------------------------------------
        INICIO DE LA APLICACIÓN
        ---------------------------------------------------------- */
 
     applyDemoVisibility();
+    applyRandomLoginPlaceholders();
     el.requestDate.min = getLocalDateISO();
     el.requestDate.value = state.date;
     syncLoginSubmitState();
